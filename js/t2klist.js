@@ -1,8 +1,8 @@
-// The Top 2000 list in the new look (top2000.html): one edition, all 2000 songs, with the change since another edition.
+// The Top 2000 list (index.html): one edition, all 2000 songs, with the change since another edition.
 // The lists and the labels come from js/lists.js (Engine.t2k).
 // Tap a song for its chart, then its artist for all the artist's songs in that edition.
 // Two lists in the same format, each with its own edition, search and place: the Top 2000 and your own (see "two lists").
-// Address: top2000.html?list=own&year=2025&since=2020&artist=queen (since=none: no changes shown); only=queen, song=12, released=1975, voter=Ab (initials) or label=record: what you searched; list=you or list=story: the other tabs (js/t2kyou.js). Nothing = Wrapped if you have an own list.
+// Address: ?list=own&year=2025&since=2020&artist=queen (since=none: no changes shown); only=queen, song=12, released=1975, voter=Ab (initials) or label=record: what you searched; list=you or list=story: the other tabs (js/t2kyou.js). Nothing = Wrapped if you have an own list.
 (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1011,7 +1011,11 @@
     readAddress();
     if (v) { keep(); look(v); } else { document.body.classList.remove("view"); draw(); }      // a list is drawn when you go there
     T2kLink.start({ kind: () => kind, year: () => year, lists, replace, open: visit, say });
-    if (!list) own.then((l) => l && replace(l, true));
+    // The first time (no list on this device): the password. Then straight to Wrapped.
+    if (!list) own.then((l) => (l ? replace(l, true) : !T2kLink.known() && T2kLink.gate(async (x) => {
+      await Promise.race([Engine.t2k.origins(), new Promise((r) => setTimeout(r, 3000))]);
+      offer(x); keep(); look("story"); T2kLink.rematch();
+    })));
   })();
   if ("serviceWorker" in navigator && location.hostname !== "localhost") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

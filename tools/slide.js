@@ -1,4 +1,4 @@
-// Quick look at one page of Wrapped while building (localhost only). Open top2000.html?list=you on phone size, then:
+// Quick look at one page of Wrapped while building (localhost only). Open ?list=you on phone size, then:
 //   await (await import("./tools/slide.js")).go(3)          3: the page after the covers (0: the names, 1: the calendar)
 // Nothing is sent to Spotify but questions, no sound, and what's kept on the device isn't touched. Returns the page and any errors.
 // The complete check before a release is tools/smoke.js.

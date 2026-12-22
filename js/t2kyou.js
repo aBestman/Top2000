@@ -1,4 +1,4 @@
-// The tabs "Stats" (you) and "Wrapped" (story) of top2000.html: one voter of your own list, compared with both lists and the other voters.
+// The tabs "Stats" (you) and "Wrapped" (story) of the page: one voter of your own list, compared with both lists and the other voters.
 //   facts(me)  everything we know, worked out once per voter; both tabs only show it
 //   STATS      the panes of "Stats", from top to bottom: (facts) -> html, or "" to leave it out
 //   STORY      the cards of "Wrapped", which is all in Dutch: (facts, fresh) -> { title, value, unit, text, list, all, song } (the last one: sum, art) or null to leave it out

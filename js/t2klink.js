@@ -1,6 +1,6 @@
-// The settings of top2000.html: your own lists (the encrypted ones in lists/) and Spotify (what you're listening to now).
-// Same storage as the first page (share.js), in the same format: a list remembered or Spotify linked there is
-// there here too, and the other way round. KEEP IN STEP: the keys below, shareKey(), open() and the Spotify functions.
+// The password screen and the settings: your own lists (the encrypted ones in lists/) and Spotify (what you're listening to now).
+// What's kept on the device has names from before (friends2000-…): changing one makes every friend start again. KEEP IN STEP with the
+// tools that make the lists: shareKey() and open().
 // t2klist.js loads after this and calls T2kLink.first(), start(), rematch() and drawn().
 window.T2kLink = (() => {
   const STORE = "friends2000-share";                            // { cur, lists: [{ id, key, title }] }: derived keys, never passwords
@@ -126,8 +126,7 @@ window.T2kLink = (() => {
   const linked = () => Boolean(sp.get().access);
   const shared = () => sp.get().clientId === CLIENT;
   const now = { track: null, hit: {}, err: "", timer: 0, wait: 0, asking: false, guest: null, again: false };      // guest: on the list? null = not known yet
-  // The address of the first page, the one registered with Spotify. index.html sees state=t2k and sends you on to this
-  // page. Spotify doesn't accept "localhost", so DEV goes by 127.0.0.1 and comes back. KEEP IN STEP with index.html.
+  // This page's address, registered with Spotify. Spotify doesn't accept "localhost", so DEV goes by 127.0.0.1 and comes back (index.html).
   const redirect = () => (location.origin + location.pathname.replace(/[^/]*$/, "")).replace("//localhost", "//127.0.0.1");
   const url64 = (buf) => b64(new Uint8Array(buf)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   async function login(clientId) {
@@ -410,6 +409,32 @@ window.T2kLink = (() => {
   }
 
   // ---------------------------------------------------------------- the settings
+  async function unlock(password, keep) {
+    const { id, key } = await shareKey(password), snap = await open(id, key);
+    const title = store.all().lists.find((x) => x.id === id)?.title || snap.title || "", list = toOwn(snap, title);
+    cur = { id, key, title };
+    keep ? store.add(cur) : store.setCur(null);
+    return list;
+  }
+  // The first screen for who has no list on this device yet. enter(list): it's open, Wrapped comes on screen. Without a password
+  // the Top 2000 itself is there, and the settings open a list later.
+  function gate(enter) {
+    if (sessionStorage.getItem(SKIP)) return;
+    const dlg = $("#gate"), msg = $("#gateMsg"), b = $("#gateForm .do");
+    $("#gateSkip").addEventListener("click", () => { sessionStorage.setItem(SKIP, "1"); dlg.close(); });
+    dlg.addEventListener("close", () => { $("#gatePw").value = ""; });
+    $("#gateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!$("#gatePw").value.trim() || b.disabled) return;
+      b.disabled = true; msg.textContent = "Even geduld...";
+      try { await enter(await unlock($("#gatePw").value, $("#gateKeep").checked)); msg.textContent = ""; dlg.close(); }
+      catch (err) { msg.textContent = err instanceof Nope ? "Geen lijst bij dit wachtwoord. Kijk het na (hoofdletters tellen mee) of vraag het aan wie het stuurde." : navigator.onLine ? "Dat lukte niet. Probeer het straks nog eens." : "Je bent offline. Voor de eerste keer is internet nodig."; console.warn(err); }
+      b.disabled = false;
+    });
+    dlg.showModal();
+  }
+  const SKIP = "t2k-skip";                                      // you chose to go on without a list: not asked again until you open the page anew
+  const known = () => store.all().lists.length > 0;
   function openSettings() {
     $("#spMsg").textContent = "";
     drawLists(); drawSpotify();
@@ -437,10 +462,7 @@ window.T2kLink = (() => {
       if (!$("#pw").value.trim()) return;
       b.disabled = true; msg.textContent = "Opening…";
       try {
-        const { id, key } = await shareKey($("#pw").value), snap = await open(id, key);
-        const title = store.all().lists.find((x) => x.id === id)?.title || snap.title || "", list = toOwn(snap, title);
-        cur = { id, key, title };
-        $("#remember").checked ? store.add(cur) : store.setCur(null);
+        const list = await unlock($("#pw").value, $("#remember").checked);
         msg.textContent = "";
         dlg.close();
         hooks.replace(list);
@@ -448,8 +470,6 @@ window.T2kLink = (() => {
       b.disabled = false;
     });
     $("#spOn").addEventListener("click", async () => { now.err = ""; try { await relink(); } catch (err) { $("#spMsg").textContent = err.message; } });
-    // The same switch is in the settings of the first page (share.js), which sends you here while this says "new".
-    $("#look").addEventListener("change", () => { localStorage.removeItem("friends2000-look"); location.href = "./"; });
     $("#tapPlay").addEventListener("click", () => {
       write(AUTO, read(AUTO) !== true); told.clear(); tapPlays();
       hooks.say(read(AUTO) ? "Tap to play" : "Tap to play off", read(AUTO) ? "A song you open plays on Spotify, in place of what's playing." : "Songs play with their play button again.");
@@ -477,5 +497,5 @@ window.T2kLink = (() => {
   const whole = () => linked() && (sp.get().scope || "").split(" ").includes("streaming");
   const playIn = (id, uri, ms) => ask("me/player/play?device_id=" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ uris: [uri], position_ms: ms }) });
   const relink = () => login((linked() && sp.get().clientId) || CLIENT);
-  return { first, start, whole, key: access, playIn, relink, look, came: () => came.size > 0, play, hold, opened, along, sleeve, linked, settings: openSettings, rematch: () => hooks && rematch(), drawn: show };
+  return { first, known, gate, start, whole, key: access, playIn, relink, look, came: () => came.size > 0, play, hold, opened, along, sleeve, linked, settings: openSettings, rematch: () => hooks && rematch(), drawn: show };
 })();

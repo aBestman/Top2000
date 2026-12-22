@@ -12,7 +12,7 @@
 // - A browser gives no sound before you've touched the page once; until then it waits for that. If it still refuses clips() (the
 //   touch has to be in the player itself), that shows up once, to be tapped, and disappears when it plays.
 // - You can't see what plays, so it's quiet as soon as you leave Wrapped or the browser, and goes on when you're back.
-// top2000.html?embed=1 on localhost: clips() even with Spotify linked.
+// ?embed=1 on localhost: clips() even with Spotify linked.
 window.T2kEmbed = (() => {
   const OPEN = "spotify:track:3VTNVsTTu05dmTsVFrmGpK";          // the song of the calendar (OPEN in js/t2kyou.js), for everyone
   const forced = location.hostname === "localhost" && new URLSearchParams(location.search).has("embed");

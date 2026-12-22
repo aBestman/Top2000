@@ -1,4 +1,4 @@
-/* Friends2000, the new look: clear glass over a quiet black record.
+/* Friends2000: clear glass over a quiet black record.
    In the spirit of the Top 2000 (black, white, one red, heavy numbers); our own design, no NPO logo or fonts.
    Rules: text is plain white on near-black and always sharp; glass shows in its rim and in what it bends, not in
    a haze over the text; red is for the chosen thing and the voted songs, the other tints only for tiny arrows.
@@ -413,6 +413,13 @@ button, select { font: inherit; color: inherit; }
 
 /* settings */
 #gear { position: relative; } #gear svg { stroke-width: 1.6; } #gear.warn::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--black); }
+/* the first screen: the password */
+.gate { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--black); color: var(--white); overflow-y: auto; }
+.gate[open] { display: grid; place-items: center; } .gate form { display: grid; gap: 14px; width: min(360px, 100vw - 48px); padding: 32px 0; }
+.gate h2 { font: 800 min(15vw, 64px)/1 var(--num); letter-spacing: -.035em; } .gate h2 b { font-weight: inherit; color: var(--red); } .gate h2 + p { margin: -6px 0 12px; font-size: 18px; color: var(--soft); }
+.gate input[type=password] { width: 100%; height: 54px; padding: 0 20px; border: 1px solid rgba(255, 255, 255, .34); border-radius: 27px; background: rgba(255, 255, 255, .08); color: inherit; font: inherit; font-size: 18px; }
+.gate label { display: flex; align-items: center; gap: 10px; min-height: 44px; } .gate label input { width: 20px; height: 20px; accent-color: var(--red); } .gate .do { min-height: 54px; border-radius: 27px; font-size: 18px; }
+.gate .msg { min-height: 2.8em; margin: 0; } .gate .skip { min-height: 44px; border: 0; background: none; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .settings { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border-radius: 32px; background: rgba(18, 18, 21, .66); color: var(--white); overscroll-behavior: contain; }
 .settings[open] { animation: menu .18s cubic-bezier(.2, .7, .3, 1); }
 .settings::backdrop { background: rgba(0, 0, 0, .34); }
