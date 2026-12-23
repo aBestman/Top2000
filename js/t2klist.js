@@ -347,15 +347,18 @@
   // position of every hour, going back one hour each time. #1 is played last.
   const HOURS = "t2k-broadcast";                              // ("t2k-hours" was the old button: on for everyone again)
   let timed = localStorage.getItem(HOURS) !== "0";              // on unless you turned it off (Settings)
-  function hoursOf(y) {
+  const airs = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" }), date = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long" });
+  function hoursOf(y) {                                         // kept per edition: writing out 168 times took longer than the rest of the list
     const h = T.hours[y];
     if (!h) return null;
-    const last = new Date(h.last + ":00:00+01:00").getTime(), clock = (t) => new Date(t).toLocaleTimeString("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" });
-    return h.from.map((from, i) => {
-      const t = last - i * 36e5;
-      return { t, from, to: (h.from[i + 1] || 2001) - 1, time: `${clock(t)} – ${clock(t + 36e5)}`,
-        day: new Date(t).toLocaleDateString("en-GB", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long" }) };
-    });
+    if (!airs.has(y)) {
+      const last = new Date(h.last + ":00:00+01:00").getTime();
+      airs.set(y, h.from.map((from, i) => {
+        const t = last - i * 36e5;
+        return { t, from, to: (h.from[i + 1] || 2001) - 1, time: `${clock.format(t)} – ${clock.format(t + 36e5)}`, day: date.format(t) };
+      }));
+    }
+    return airs.get(y);
   }
   $("#hours").addEventListener("change", (e) => {
     timed = e.target.checked;
@@ -426,8 +429,11 @@
     $("#hours").checked = timed;
     document.body.classList.toggle("timed", Boolean(blocks));
     if (blocks) {
-      for (const h of blocks) {
-        const inHour = ids.filter((id) => T.songs[id].p[yi] >= h.from && T.songs[id].p[yi] <= h.to);
+      let i = 0;
+      for (const h of blocks) {                                 // the songs and the hours both go from #1 up
+        const from = i;
+        while (i < ids.length && T.songs[ids[i]].p[yi] <= h.to) i++;
+        const inHour = ids.slice(from, i);
         if (inHour.length) html += `<section class="hour" data-t="${h.t}" style="--n:${inHour.length}"><h2><span>${h.day}</span> <b>${h.time}</b></h2><ol class="group">${inHour.map((id) => row(id, yi, ci)).join("")}</ol></section>`;
       }
     } else for (let i = 0; i < ids.length; i += 50) html += `<ol class="group" start="${i + 1}">${ids.slice(i, i + 50).map((id) => row(id, yi, ci)).join("")}</ol>`;
@@ -986,7 +992,7 @@
     const known = (k) => (Engine.t2k.artists(T).has(k) ? k : null), only = known(q.get("only")), song = q.get("song");
     artist = known(q.get("artist"));
     const p = kept.own?.T.people.find((x) => x.initials === q.get("voter"));
-    filter = p && votedBy(p.name).length ? { voter: p.name } : releasedIn(Number(q.get("released"))).length ? { released: Number(q.get("released")) } : LABEL[q.get("label")] ? { label: q.get("label") } : only ? { artist: only } : song !== null && T.songs[song] ? { song: Number(song) } : null;
+    filter = p && votedBy(p.name).length ? { voter: p.name } : releasedIn(Number(q.get("released"))).length ? { released: Number(q.get("released")) } : Object.hasOwn(LABEL, q.get("label")) ? { label: q.get("label") } : only ? { artist: only } : /^\d+$/.test(song) && T.songs[song] ? { song: Number(song) } : null;
   }
   (async () => {
     const wait = ["own", ...VIEWS].includes(wanted());

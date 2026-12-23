@@ -1,10 +1,11 @@
 # Friends2000 release helper. Run from anywhere:
 #   powershell -File tools\release.ps1           -> checks, then bumps the version (sw.js VERSION + every ?v= in the HTML)
-#   powershell -File tools\release.ps1 -Check    -> only the checks, changes nothing
+#   powershell -File tools\release.ps1 -Check    -> only the quick checks (a few seconds), changes nothing
+#   powershell -File tools\release.ps1 -NoTest   -> without tools\test.py, when that has just been run
 # Checks: every local script/stylesheet the HTML pages load exists, is in the service worker's FILES list and
 # carries the current ?v=; every FILES entry exists; no text file starts with a byte-order mark.
-# Afterwards: commit, push, and the phone picks it up with "Full reload".
-param([switch]$Check)
+# Then the complete check, tools\test.py (about a minute). Afterwards: commit, push, and tools\live.py says when it's live and whether it's all there.
+param([switch]$Check, [switch]$NoTest)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -37,6 +38,10 @@ foreach ($t in Get-ChildItem $root -Recurse -Include *.js, *.css, *.html, *.json
 if ($problems.Count) { $problems | ForEach-Object { Write-Host "PROBLEM: $_" -ForegroundColor Red }; exit 1 }
 Write-Host "Checks OK (version $version, $($files.Count) cached files, $($pages.Count) pages)" -ForegroundColor Green
 if ($Check) { exit 0 }
+if (-not $NoTest) {
+  & py -I -X utf8 "$root\tools\test.py"
+  if ($LASTEXITCODE) { Write-Host "Not released: something in tools\test.py is wrong." -ForegroundColor Red; exit 1 }
+}
 
 $next = $version + 1
 [IO.File]::WriteAllText("$root\sw.js", $sw.Replace("""top2000-v$version""", """top2000-v$next"""), $utf8)

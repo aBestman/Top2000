@@ -9,6 +9,8 @@ js/t2kyou.js          Stats and Wrapped                     js/t2kembed.js  the 
 lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kept by sw.js
 data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)
 sw.js                 opens without internet                tools/release.ps1  checks and raises the version
+tools/test.py         tests everything by itself (the checks are in tools/smoke.js)       tools/live.py  is it live, and all there?
+tools/slide.js        one page of Wrapped, quickly
 ```
 It was split off from Scrobble Studio on 2026-12-23 and shares no code with it any more. It owns the Top 2000 data and the vote lists:
 Scrobble Studio has a copy of data/top2000.json and data/top2000_artists.json (its release takes over what changed here) and may read the
@@ -17,10 +19,29 @@ js/engine-top2000.js as well. Two things they share because both
 are at abestman.github.io: the browser's storage (that's why remembered lists and Spotify kept working; keys start with `friends2000-` or
 `t2k-`, Scrobble Studio's with `ss-`) and the caches (ours start with `top2000-`). Never touch the others.
 
+## Testing
+Needs Python and Chrome or Edge, nothing to install. It has its own server, empty browsers without a window and made-up voters ("Fruit2000"), and
+everything outside this PC is answered there: nothing is sent to Spotify, and what's kept in your own browser isn't touched.
+```
+py -I tools/test.py                    everything: every page of Wrapped for six voters, on a phone, a small phone and desktop, with and without
+                                       Spotify, the images to share, the lists, search, settings, the password screen, offline (about a minute)
+py -I tools/test.py wrapped lists      only these (--list: all of them)
+py -I tools/test.py --own              with data/own-test.json instead of the made-up voters
+py -I tools/test.py speed              how fast it is, on a slowed-down processor
+```
+**Did a change move anything it shouldn't?** Make pictures before and after, and let it say which pages look different:
+```
+py -I tools/test.py --shots C:/temp/before      (before the change)
+py -I tools/test.py --shots C:/temp/after --against C:/temp/before
+```
+Pictures are the same every time: no animations and the same "chance" for every voter. A new kind of page needs a number in `ORDER`
+(js/t2kyou.js), or the test says so; a new check goes in tools/smoke.js, a new made-up voter in `made_up()` in tools/test.py.
+
 ## Release
-1. Look at every page that changed at 412 × 915. For a release also: a small phone, desktop, without Spotify, the images to share.
-2. `powershell -File tools\release.ps1` (`-Check`: only the checks), commit, push `main`. GitHub Pages does the rest.
-3. Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
+1. Look at every page that changed at 412 × 915.
+2. `powershell -File tools\release.ps1`: the checks, the whole test, and only then a new version (`-Check`: only the quick checks; `-NoTest`: when the test has just been run).
+3. Commit, push `main`, then `py -I tools/live.py`: waits until it's live and compares every file.
+4. Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
 
 ## The lists
 A list is `{ v, cipher, iv, data }` in `lists/<id>.json`: songs with who voted in which year, Top 2000 facts and Spotify links, encrypted with a
@@ -64,4 +85,4 @@ with a pretend Spotify link, so the covers, the mosaic and the wheel are there; 
   ("Connect again"). The button beside the search, "Play songs when I tap them" (`t2k-play-open`, off by default), does the same for a song you tap; while it's on the lists have no play buttons. The song that's playing is a pill at the bottom with its position; its cover pauses and plays, its text = go there. Test only with a mocked fetch.
 - **"you tried so hard..."** (`tried()` in js/t2kyou.js): only for who voted for a song that was in the edition before and is out now; the one that was highest. The line below it (`course()`, `draws()`) is real at every year; the dives in between are for show. On localhost
   everybody else gets the song in `SAMPLE`: that never happens on the website.
-- **Testing while building**: only the pages of Wrapped that changed, with the ones next to them, at phone size (412 × 915), with `tools/slide.js`. The complete check (every page, a small phone, desktop, without Spotify, the images to share, the smoke test) is for a release.
+- **Testing while building**: only the pages of Wrapped that changed, with the ones next to them, at phone size (412 × 915), with `tools/slide.js`. The complete check (`tools/test.py`) is for a release.

@@ -612,8 +612,8 @@ window.T2kYou = (() => {
       img.draggable = false; img.crossOrigin = "anonymous"; img.alt = `${s.t} - ${s.a}`; img.src = url;      // crossOrigin: so that it may go in the image you share
       try { await img.decode(); return [img, s]; } catch { return null; }
     }))).filter(Boolean);
-    if (!imgs.length) { leaf.up = null; told.covers = null; return; }      // Spotify gave nothing: again the next time you come here
     if (!leaf.isConnected) return;
+    if (!imgs.length) { told.plain = true; told.at = Math.min(told.at, 2); told.seen = new Set([...told.seen].filter((i) => i < 2)); return draw(); }      // no covers to be had (offline, or Spotify has none): the cards of who has no Spotify
     const css = getComputedStyle(stage), size = () => {
       const room = stage.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - head.offsetHeight - 30 - stage.querySelector(".which").offsetHeight, t = tiled(imgs.length, stage.firstChild.clientWidth, room, 4);
       wall.style.setProperty("--size", `${Math.floor(t.size * 10) / 10}px`); wall.style.width = `${t.cols * (Math.floor(t.size * 10) / 10 + 4)}px`;
@@ -888,12 +888,13 @@ window.T2kYou = (() => {
     }
   }
   function drawStory() {
+    if (!hooks.lists().own.years.includes(wrapped)) wrapped = null;      // another list, without that year
     const who = me(), f = who && facts(who, wrapped), on = T2kEmbed.on() || T2kLink.linked();
     const other = who ? facts(who).wraps.filter((y) => y !== f.year).reverse() : [], latest = hooks.lists().own.years.at(-1);      // the latest first
     const skipped = who && !f.fresh.length, go = (y) => (y === latest ? "" : y);
     if (!T2kEmbed.on()) T2kEmbed.stop();                        // Spotify was linked just now
     if (told.f !== f) told = { f, cards: f && !skipped ? pages(f) : [], at: 0, seen: new Set(told.seen?.has(1) ? [1] : []) };      // seen: the pages you've been at, without animations from then on
-    const pair = T2kLink.linked() && told.cards[0]?.wall && told.cards[1]?.sift, list = told.cards.filter((c) => (pair ? !c.flat : c.wall || !staged(c))), acts = pair ? list.filter(staged) : [];
+    const pair = T2kLink.linked() && !told.plain && told.cards[0]?.wall && told.cards[1]?.sift, list = told.cards.filter((c) => (pair ? !c.flat : c.wall || !staged(c))), acts = pair ? list.filter(staged) : [];
     noRepeats(list, pair); tones(list.slice(acts.length), acts.some((c) => c.spin) ? "wine" : "black");
     told.kinds = ["begin", "kalender", ...(skipped ? ["niet gestemd"] : list.map((c) => kindOf(c, pair)))];
     const big = (t, unit) => `<h2 style="--len:${Math.max(String(t).replace(/&[^;]+;/g, "x").length, 3)}"><span class="fit">${t}</span>${unit ? ` <small>${unit}</small>` : ""}</h2>`;

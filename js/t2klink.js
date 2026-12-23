@@ -96,6 +96,7 @@ window.T2kLink = (() => {
     const x = store.all().lists.find((o) => o.id === id), msg = $("#listMsg");
     msg.textContent = "Opening…";
     try {
+      if (!x && id !== "test") throw new Nope("Forgotten in another tab.");
       const list = id === "test" ? await testList() : toOwn(await open(x.id, x.key), x.title);
       if (!list) throw new Error("The test list isn't there.");
       store.setCur(id === "test" ? null : id);

@@ -11,7 +11,8 @@ window.T2kWorld = (() => {
   const WIDE = .62, MOST = 9, R = 96;                           // the height of the map on the screen; how far it zooms in at most; the light, px
   const CLOSE = .75, SLOW = 1.45;                               // zoomed in: px per unit; and how much longer the light takes then
   const LEG = 620, PER = .34, LOOK = 380, FOUND = 500, ZOOM = 1700;      // ms: from one country to the next (and per unit of distance), a look at it, still at the last one, zooming in
-  const names = new Intl.DisplayNames("nl", { type: "region" }), name = (code) => { try { return names.of(code); } catch { return code; } };
+  let names = null;                                             // made when it's asked for: that takes a moment
+  const name = (code) => { try { return (names ||= new Intl.DisplayNames("nl", { type: "region" })).of(code); } catch { return code; } };
   const mid = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ease = (t) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
   let here = null;                                              // the map, once it's there
   const lasts = (home, stops, close) => (here?.land[home] ? route(here, home, stops, close).all + ZOOM : 1e4);

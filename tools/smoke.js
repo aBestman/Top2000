@@ -1,0 +1,340 @@
+// The checks of tools/test.py, which opens the page in a browser without a window and runs one of these: see JOBS there. To do one by hand,
+// in the console of a page of that kind (a test server, never the live site):  (await import("./tools/smoke.js")).start("lists").all()
+// A new check = one line with ok(). They only look at what somebody sees or can do, so a different way to build it doesn't break them.
+const $ = (s, from = document) => from.querySelector(s), $$ = (s, from = document) => [...from.querySelectorAll(s)];
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+let checks = [], events = [], resume = null, wake = null, expected = [];
+const ok = (what, yes, why = "") => checks.push([what, Boolean(yes), yes ? "" : String(typeof why === "function" ? why() : why)]);
+const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), () => `${JSON.stringify(got)} instead of ${JSON.stringify(want)}`);
+async function until(what, yes, ms = 8000) {                    // waits for it; a check only when it doesn't come
+  for (const t0 = performance.now(); performance.now() - t0 < ms; await wait(20)) { const v = yes(); if (v) return v; }
+  ok(what, false, `not after ${ms / 1000} s`);
+  return null;
+}
+const tell = (e) => { events.push(e); wake?.(); };
+const ask = (e) => new Promise((done) => { resume = done; tell(e); });      // something only tools/test.py can do
+const click = (s, from) => { const el = typeof s === "string" ? $(s, from) : s; if (!el) throw new Error(`nothing to click: ${s}`); el.click(); return el; };
+const type = (el, text) => { el.focus(); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); };
+const key = (el, k, o = {}) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }));
+const q = (k) => new URLSearchParams(location.search).get(k);
+const rows = () => $$("#songs .song"), T = () => Engine.t2k.data();
+const ready = () => until("the page is there", () => $(".song, .leaf, .you") && !$("#tabs").hidden, 15000);
+const tab = async (k) => { click(`[data-list=${k}]`); await until(`tab ${k}`, () => $(`[data-list=${k}]`).ariaSelected === "true" && !$("#page").getAnimations().length && (k === "story" ? $(".leaf") : k === "you" ? $(".you") : $("#title").textContent)); await wait(60); };
+const BAD = /undefined|NaN|\[object/;
+const back = async () => { history.back(); await new Promise((done) => addEventListener("popstate", done, { once: true })); await wait(60); };
+
+const JOBS = {
+  // ---------------------------------------------------------------- the engine: matching, labels, own lists. No page needed.
+  async engine() {
+    await Engine.t2k.ready(); await Engine.t2k.origins();
+    const { songs, years, byYear, hours } = T(), E = Engine.t2k, find = (a, t) => { const x = E.pair(a, t).t2k; return x && `${x.artist} - ${x.title}`; };
+    ok("every edition has 2,000 places, each once", byYear.every((l) => l.every((id) => id >= 0) && new Set(l).size === 2000), () => years.filter((_, i) => byYear[i].some((id) => id < 0)));
+    ok("places in the songs and the editions agree", byYear.every((l, i) => l.every((id, p) => songs[id].p[i] === p + 1)));
+    ok("broadcast hours start at 1 and go up", Object.values(hours).every((h) => h.from[0] === 1 && h.from.every((x, i) => !i || x > h.from[i - 1]) && h.from.at(-1) <= 2000));
+    const QUEEN = "Queen - Bohemian Rhapsody";
+    for (const [a, t] of [["Queen", "Bohemian Rhapsody"], ["queen", "BOHEMIAN RHAPSODY"], ["Queen", "Bohemian Rhapsody - 2011 Remaster"], ["Queen", "Bohemian Rhapsody (live)"], ["Queeen", "Bohemian Rhapsody"], ["Queen", "Bohemian Rapsody"], ["Bohemian Rhapsody", "Queen"]]) same(`found: ${a} / ${t}`, find(a, t), QUEEN);
+    ok("the, & and accents don't matter", find("Beatles", "Hey Jude") && find("Simon and Garfunkel", "The Boxer") && find("Blof", "Zoutelande"), () => [find("Beatles", "Hey Jude"), find("Simon and Garfunkel", "The Boxer"), find("Blof", "Zoutelande")]);
+    same("a made-up song isn't found", find("De Verzonnen Band", "Een liedje dat niet bestaat"), null);
+    let own = 0; for (const s of songs) { const x = E.pair(s.a, s.t).t2k; if (x && songs[x.id].a === s.a && songs[x.id].t === s.t) own++; }
+    ok("nearly every song finds itself", own / songs.length > .998, `${own} of ${songs.length}`);
+    ok("near: a slip, not another word", E.near("queen", "queeen") && !E.near("abba", "abby") && !E.near("queen", "quiet"));
+    same("a duet is two artists, a band name one", [E.who("Queen & David Bowie"), E.who("Simon & Garfunkel")], [["queen", "david bowie"], ["simon and garfunkel"]]);
+    // labels, worked out here once more from the places
+    const last = years.length - 1, count = (k, i) => byYear[i].filter((id) => E.labels(songs[id], i).includes(k)).length;
+    same("label new", count("new", last), songs.filter((s) => s.p[last] && !s.p.slice(0, last).some(Boolean)).length);
+    same("label evergreen", count("evergreen", last), songs.filter((s) => s.p.every(Boolean)).length);
+    same("label climber", count("climber", last), songs.filter((s) => s.p[last] && s.p[last - 1] - s.p[last] >= 250).length);
+    same("no labels in the first edition", E.labels(songs[0], 0), []);
+    // an own list
+    const L = E.own({ name: "X", people: Engine.people(["Appel", "Banaan"]), lists: [
+      { who: "Appel", year: 2024, tracks: [["Queen", "Bohemian Rhapsody"], ["Queeen", "Bohemian Rhapsody"], ["De Verzonnen Band", "Niets"]] },
+      { who: "Banaan", year: 2025, tracks: [["De Verzonnen Band", "Niets"], ["Eagles", "Hotel California", 0, "id", "cover"]] }] });
+    same("own list: years, and one vote per song per list", [L.years, L.songs.map((s) => s.votes)], [[2024, 2025], [[1, 1], [1, 2], [0, 1]]]);
+    same("own list: the most votes first", L.byYear[1].map((id) => L.songs[id].t), ["Niets", "Bohemian Rhapsody", "Hotel California"]);
+    same("own list: who voted, and Spotify's address", [L.songs[1].by.map((b) => b.name), L.songs[2].spotify], [["Appel", "Banaan"], ["id", "cover"]]);
+    ok("circles differ for everybody", new Set(Engine.people(["Anna", "Anne", "Anton", "An", "Hans-Kees"]).map((p) => p.initials.toLowerCase())).size === 5, () => Engine.people(["Anna", "Anne", "Anton", "An", "Hans-Kees"]).map((p) => p.initials));
+    same("countries, also of a duet", [E.countries("Queen"), E.countries("Queen & David Bowie"), E.countries("Eagles"), E.countries("De Verzonnen Band")], [["GB"], ["GB"], ["US"], []]);
+    const s = E.suggest("queen", T()); ok("search: the artist first, songs too", s.artists[0].name === "Queen" && s.songs.length === 8, () => JSON.stringify(s.artists));
+    const w = await T2kWorld.load(); ok("the map has every country of an artist", (await (await fetch("data/top2000_artists.json")).json()).artists.every((a) => !a[2] || w.land[a[2]]), "a country without land");
+  },
+
+  // ---------------------------------------------------------------- the lists on screen
+  async lists() {
+    await ready();
+    const { songs, years } = T(), last = years.at(-1), yi = years.length - 1;
+    same("2,000 songs", rows().length, 2000);
+    ok("in order", rows().every((li, i) => parseInt($(".pos", li).textContent) === i + 1));
+    ok("no undefined anywhere", !BAD.test($("#songs").textContent));
+    ok("voted songs have their colour", $(".song.voted"));
+    ok("nothing sticks out sideways", document.documentElement.scrollWidth <= innerWidth, document.documentElement.scrollWidth);
+    // a song: chart, artist, back to the same place
+    const li = rows()[30]; click(".open", li); await wait(350);
+    ok("a song opens with its chart", li.matches(".on") && $(".plot path.line", li).getAttribute("d"));
+    click(".open", li); await wait(350); ok("and closes", !li.matches(".on") && !$(".more", li));
+    li.scrollIntoView(); click(".open", li); await wait(100); const at = Math.round(li.getBoundingClientRect().top), id = li.dataset.id;
+    click(".bubble", li); await wait(60);
+    ok("its artist: bars and only their songs", $("#artist svg g") && rows().length < 100 && q("artist"));
+    ok("an artist by itself: nothing undefined", !BAD.test($("#page").textContent));
+    await back(); const again = $(`.song[data-id="${id}"]`);
+    ok("back: the same song, open, in the same place", again.matches(".on") && Math.abs(again.getBoundingClientRect().top - at) < 3, () => `${at} -> ${again.getBoundingClientRect().top}`);
+    // search
+    type($("#q"), "queen"); ok("search shows results", $$("#hits .hit").length > 3);
+    key($("#q"), "ArrowDown"); key($("#q"), "Enter"); await wait(60);
+    ok("an artist filters the list", q("only") === "queen" && rows().length < 100 && $("#found h1").textContent === "Queen");
+    click("#clear"); same("clear: the whole list again", rows().length, 2000);
+    const gone = songs.find((s) => !s.p[yi] && s.p[yi - 1]); type($("#q"), `${gone.t} ${gone.a}`); click(`#hits [data-song="${gone.id}"]`); await wait(60);
+    ok("a song that isn't in this edition says so", $(".song.absent .go"));
+    click(".song.absent .go"); await wait(600); ok("and leads to the edition it was in", q("year") && $(".song.on")?.dataset.id === String(gone.id), location.search);
+    click("#year"); click(`#menu [data-year="${last}"]`); await wait(60); ok("back to the latest edition", !q("year"));
+    type($("#q"), "zzzzqq"); ok("nothing found says so", /Nothing found/.test($("#hits").textContent)); key($("#q"), "Escape"); ok("Escape closes the results", $("#hits").hidden);
+    type($("#q"), "1975"); click('#hits [data-released="1975"]'); await wait(60);
+    same("released in a year", $$(".song:not(.absent)").length, songs.filter((s) => s.y === 1975 && s.p[yi]).length); click("#clear");
+    type($("#q"), "<b>&\""); ok("odd characters are only text", !$("#hits b:not(.tx b)")); key($("#q"), "Escape"); type($("#q"), ""); key($("#q"), "Escape");
+    // change since, badges, hours
+    click("#cmp"); click('#menu [data-year="none"]'); await wait(60); ok("changes off", q("since") === "none" && !$(".chg"));
+    click("#cmp"); click(`#menu [data-year="${last - 5}"]`); await wait(60); ok("changes since another edition", q("since") === String(last - 5) && $(".chg"));
+    click("#cmp"); click(`#menu [data-year="${last - 1}"]`); await wait(60);
+    click("#sort"); const b = $('[data-has="new"]'), n = Number($("small", b).textContent.replace(/\D/g, "")); click(b); await wait(60);
+    same("a badge filters, with the number it says", rows().length, n); ok("and is in the address", q("label") === "new");
+    click('[data-has="new"]'); click("#sort"); await wait(60);
+    ok("broadcast hours are there", $(".hour > h2 b"));
+    click("#gear"); ok("settings open", $("#settings").open); click("#hours"); await wait(80); ok("hours off: plain groups", !$(".hour") && rows().length === 2000); click("#hours"); await wait(80); ok("hours on again", $(".hour")); click("#closeSet");
+    // live (on localhost it's always the 28th of December)
+    ok("the live button", !$("#live").hidden); click("#live"); await wait(150); const h = $(".hour > h2.now");
+    ok("brings you to the hour on air", h && Math.abs(h.getBoundingClientRect().top - $("#bar").getBoundingClientRect().bottom) < 40, () => h?.getBoundingClientRect().top);
+    scrollTo(0, 3000); await wait(80); ok("the button to the top", !$("#top").hidden);
+    // the own list
+    await tab("own"); const own = rows().length; ok("the own list, with who voted", own > 10 && rows().every((li) => $("[data-voter]", li)));
+    ok("nothing undefined in it", !BAD.test($("#page").textContent));
+    const v = $("[data-voter]"), name = v.dataset.voter; click(v); await wait(60);
+    ok("a voter's own votes", q("voter") && rows().every((li) => $$("[data-voter]", li).some((x) => x.dataset.voter === name)) && $("#found h1").textContent.startsWith(name)); ok("no name in the address", !decodeURIComponent(location.search).includes(name), location.search);
+    await back(); same("back: all of them", rows().length, own);
+    const nl = $(".song .nl").closest(".song"), top = $(".nl", nl).dataset.top; click(".open", nl); await wait(300); click(".nl", nl); await wait(1500);
+    ok("its place in the Top 2000 leads there", q("list") === "t2k" && $(".song.on")?.dataset.id === top); await back(); ok("and back", q("list") === "own");
+    // what's in the address, also nonsense
+    for (const [a, yes] of [[`?list=t2k&year=2005&song=0`, () => $(".song").dataset.id === "0" && rows().length === 1], ["?list=t2k&label=record", () => $("#found h1").textContent === "Record"], ["?list=t2k&year=1&since=x&artist=zz&song=length&label=constructor&released=0", () => rows().length === 2000], ["?list=t2k&artist=queen&year=1999", () => $("#title").textContent === "Queen"]]) {
+      history.pushState({}, "", a); dispatchEvent(new PopStateEvent("popstate", { state: null })); await wait(80); ok(`address ${a}`, yes(), location.search);
+    }
+  },
+
+  async editions() {                                            // every edition of the Top 2000, with and without changes
+    await ready();
+    for (const y of T().years) {
+      history.pushState({}, "", `?list=t2k&year=${y}`); dispatchEvent(new PopStateEvent("popstate", { state: null })); await wait(10);
+      const text = $("#songs").textContent, i = T().years.indexOf(y);
+      ok(`edition ${y}`, rows().length === 2000 && !BAD.test(text) && $("#year b").textContent === String(y) && Boolean($(".chg")) === i > 0 && Boolean($(".hour")) === Boolean(T().hours[y]));
+    }
+  },
+
+  // ---------------------------------------------------------------- the tabs and Stats, for every voter
+  async tabs({ shots }) {
+    await ready();
+    await tab("own"); if (shots) await ask({ shot: "own" });
+    await tab("t2k"); if (shots) await ask({ shot: "t2k" });
+    await tab("you");
+    const names = $$(".you [data-me]").map((b) => b.dataset.me); ok("Stats asks who you are", names.length > 1);
+    for (const [i, name] of names.entries()) {
+      click($$(".you [data-me]").find((b) => b.dataset.me === name)); await wait(40);
+      const y = $(".you"), all = Number($(".ring text").textContent);
+      ok(`Stats of voter ${i + 1}`, $("h1", y).textContent === name && !BAD.test(y.textContent) && $$(".pane", y).length >= 5, () => y.textContent.match(BAD) || $$(".pane", y).length);
+      ok(`nothing sticks out (voter ${i + 1})`, document.documentElement.scrollWidth <= innerWidth);
+      same(`the ring adds up (voter ${i + 1})`, $$(".fates b").reduce((n, b) => n + Number(b.textContent), 0), all);
+      let n = 0; for (const year of $$(".votes .years [data-year]").map((b) => b.dataset.year).filter(Boolean)) { click(`.votes .years [data-year="${year}"]`); n += Number($(".ring text").textContent); }
+      same(`its years add up too (voter ${i + 1})`, n, all);
+      click('.votes .years [data-year=""]'); click(".fates button"); const part = Number($(".ring text").textContent); same(`a part of the ring (voter ${i + 1})`, part, Number($(".fates [aria-pressed=true] b").textContent));
+      click('.votes [data-song]'); ok(`a song unfolds (voter ${i + 1})`, $(".about .facts") && !BAD.test($(".about").textContent));
+      for (const d of $$(".match")) d.open = true; ok(`the others (voter ${i + 1})`, !BAD.test(y.textContent));
+      if (shots) { for (const d of $$(".match")) d.open = false; click(".fates button"); scrollTo(0, 0); await wait(300); await ask({ shot: `stats-${i + 1}` }); }
+    }
+    const b = $(".about [data-top]"); if (b) { click(b); await wait(1500); ok("from Stats to the Top 2000", q("list") === "t2k" && $(".song.on")); await back(); ok("and back to Stats", q("list") === "you" && $(".you")); }
+    for (const k of ["story", "you", "t2k", "own", "story"]) { await tab(k); same(`tab ${k} is in the address`, q("list"), k); }
+    ok("no list below Wrapped", document.body.matches(".view.tale") && !$("#extra").hidden);
+  },
+
+  // ---------------------------------------------------------------- every page of Wrapped, for every voter and year, as it ends
+  async pages({ shots, share, linked, part: [part, parts] }) {
+    await ready();
+    document.head.insertAdjacentHTML("beforeend", "<style>*, *::before, *::after { transition: none !important; animation: none !important } .fills, .goon { display: none !important }</style>");
+    let canvas = null; const blob = HTMLCanvasElement.prototype.toBlob, load = HTMLAnchorElement.prototype.click;
+    HTMLCanvasElement.prototype.toBlob = function (...a) { canvas = this; return blob.apply(this, a); }; HTMLAnchorElement.prototype.click = function () { if (!this.download) load.call(this); };
+    navigator.share = async () => {};                           // the phone's own menu would wait for a finger
+    await tab("story");
+    const names = $$(".cover [data-me]").map((b) => b.dataset.me), kinds = new Set(); ok("Wrapped asks who you are", names.length > 1);
+    for (const [i, name] of names.entries()) {
+      if (i % parts !== part) continue;
+      window.again?.();                                         // chance starts over for each voter, so the pictures are the same however the work is divided
+      click($$(".cover [data-me]").find((b) => b.dataset.me === name)); await wait(30);
+      const years = $$(".cover [data-wrapped]").map((b) => b.dataset.wrapped); if (!years.length) years.push(null);
+      for (const year of years) {
+        window.again?.(); if (year !== null) { click(`.cover [data-wrapped="${year}"]`); await wait(30); }
+        let box = $("#leaves"), leaves = $$(".leaf"); const who = `voter ${i + 1}${year ? " " + year : ""}`;
+        ok(`${who}: enough pages`, leaves.length > 2); ok(`${who}: dots for all of them`, $$(".dotsv i").length === leaves.length);
+        for (let n = 0; n < leaves.length; n++) {
+          let leaf = leaves[n];
+          if (n) key(box, "ArrowDown");
+          const kind = leaf.className.replace(/\b(leaf|in|calm|out|pinned|close|t-\w+)\b/g, "").trim() || leaf.querySelector(".name span")?.textContent || "page", where = `${who}, page ${n} (${kind})`;
+          kinds.add(kind);
+          if (!(await until(`${where} comes up`, () => leaf.matches(".in") || leaf.closest(".pair") && Math.abs(leaf.getBoundingClientRect().top) < 2))) continue;
+          let stage = leaf.closest(".pair") && $(".stage");
+          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".mosaic") ? $(".wall button") : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried") ? leaf.done : true));
+          if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
+          const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
+          await wait(30);
+          const seen = stage || leaf, text = seen.innerText, div = leaf.matches(".intro") ? null : seen.firstElementChild?.matches(".sleeve") ? seen.children[1] : seen.querySelector(":scope > div");
+          ok(`${where}: nothing undefined`, !BAD.test(text), text.match(BAD));
+          if (leaf.matches(".cover")) ok(`${where}: clear of the tabs`, Math.max(...[...div.children].map((el) => el.getBoundingClientRect().bottom)) <= $("#tabs").getBoundingClientRect().top, "it runs on below them");
+          else if (div && !stage) ok(`${where}: it all fits`, div.scrollHeight <= div.clientHeight + 4 && div.scrollWidth <= div.clientWidth + 26, () => `${div.scrollWidth} × ${div.scrollHeight} in ${div.clientWidth} × ${div.clientHeight}`);
+          const out = $$("h2, h3, p, b, strong, small, em, button", seen).filter((el) => !el.closest(".lists, .disc, .graph, .strip, .rows, [hidden]") && getComputedStyle(el).visibility !== "hidden").filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); });
+          ok(`${where}: nothing sticks out`, !out.length, () => out.map((el) => `${el.tagName}.${el.className} "${el.textContent.slice(0, 30)}"`).join(", "));
+          if (!leaf.matches(".skip")) ok(`${where}: has a number (ORDER in js/t2kyou.js)`, /^\d+$/.test($(".nr").textContent), $(".nr").textContent);
+          if (shots) await ask({ shot: `${i + 1}-${year || "now"}-${String(n).padStart(2, "0")}` });
+          const b = $$(".share, [data-share]", seen).find((x) => !x.hidden && getComputedStyle(x).visibility !== "hidden");
+          if (share && b) {
+            canvas = null; click(b); await until(`${where}: an image to share`, () => canvas && !b.disabled);
+            if (canvas) {
+              const g = canvas.getContext("2d").getImageData(0, 0, 1080, 1920).data, tones = new Set(); for (let k = 0; k < g.length; k += 4 * 997) tones.add(`${g[k]},${g[k + 1]},${g[k + 2]}`);
+              ok(`${where}: the image isn't empty`, canvas.width === 1080 && canvas.height === 1920 && tones.size > 2, tones.size);
+              if (shots) await ask({ shot: `${i + 1}-${year || "now"}-${String(n).padStart(2, "0")}-image`, data: canvas.toDataURL() });
+            }
+          }
+        }
+        key(box, "Home"); await until("back to the cover", () => leaves[0].matches(".in"));
+      }
+    }
+    ok("most kinds of pages came by", kinds.size >= 10, [...kinds].join(", "));
+  },
+
+  // ---------------------------------------------------------------- Wrapped with its animations: it plays from the first to the last page by itself
+  async moving() {
+    localStorage.setItem("t2k-tempo", "10"); await ready(); await tab("story");
+    click(".cover [data-me]"); await wait(100);
+    const leaves = $$(".leaf"), box = $("#leaves"), here = () => leaves.findIndex((l) => l.closest(".pair") ? Math.abs(l.getBoundingClientRect().top) < 2 : l.matches(".in") && Math.abs(l.getBoundingClientRect().top) < 2);
+    key(box, "ArrowDown");
+    for (let i = 1; i < leaves.length; i++) {
+      const kind = leaves[i].className.replace("leaf ", "");
+      if (!(await until(`page ${i} (${kind}) comes by itself`, () => here() === i, 25000))) return;
+      ok(`page ${i}: tabs only at the ends`, document.body.matches(".bare") === (i < leaves.length - 1));
+      const r = $(".waits [type=range]"); r.value = .5; r.dispatchEvent(new Event("input", { bubbles: true }));
+      if (leaves[i].matches(".spin")) { await until(`page ${i}: the wheel stops`, () => $(".stage").matches(".spun"), 15000); const b = $(".stage .disc .best"); ok(`page ${i}: at its song`, !$(".stage").matches(".none") ? b && Math.abs(b.getBoundingClientRect().left + b.getBoundingClientRect().width / 2 - innerWidth / 2) < 3 : true, () => b?.getBoundingClientRect().left); }
+    }
+    ok("the last page is everything in short", $(".leaf.in .sum"));
+    click(".leaf.in [data-again]"); await wait(200); ok("Opnieuw: from the start", $(".leaf.cover").matches(".in") || $("#leaves").scrollTop === 0);
+    ok("the speeds can be copied", $("[data-speeds]"));
+  },
+
+  // ---------------------------------------------------------------- turning the pages by hand: finger, wheel, dots, sideways
+  async hands() {
+    localStorage.setItem("t2k-tempo", "10"); localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["kalender", "mozaïek", "lijst gehaald", "land stijgt", "jij stijgt", "land nieuw", "jij nieuw", "land daalt", "jij daalt"].map((k) => [k, -5]))));
+    await ready(); await tab("story"); click(".cover [data-me]"); await wait(300);
+    const box = $("#leaves"), at = () => $$(".dotsv i").findIndex((d) => d.matches(".on")), still = async () => { for (let y = -1; y !== box.scrollTop || box.style.scrollSnapType; await wait(60)) y = box.scrollTop; await wait(250); };
+    const swipe = async (from, to, x0 = 200, x1 = x0, target = box, steps = 8) => {
+      const el = target, touch = (t, x, y) => { const f = new Touch({ identifier: 1, target: el, clientX: x, clientY: y }), up = t === "touchend"; el.dispatchEvent(new TouchEvent(t, { bubbles: true, cancelable: true, touches: up ? [] : [f], targetTouches: up ? [] : [f], changedTouches: [f] })); };
+      const point = (t, x, y) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 7, isPrimary: true, clientX: x, clientY: y }));
+      point("pointerdown", x0, from); touch("touchstart", x0, from);
+      for (let i = 1; i <= steps; i++) { await wait(16); const x = x0 + (x1 - x0) * i / steps, y = from + (to - from) * i / steps; point("pointermove", x, y); touch("touchmove", x, y); }
+      point("pointerup", x1, to); touch("touchend", x1, to); await still();
+    };
+    await swipe(700, 350); same("a flick up: the next page", at(), 1);
+    await swipe(300, 700); same("and down: back", at(), 0);
+    await swipe(500, 470, 200, 200, box, 30); same("a little pull: it stays", at(), 0);
+    for (let i = 0; i < 2; i++) { box.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true })); await wait(30); } await still(); same("two notches of the wheel", at(), 1);
+    key(box, "End"); await still(); same("End: the last page", at(), $$(".leaf").length - 1); key(box, "Home"); await still(); same("Home", at(), 0);
+    const spin = $$(".leaf").findIndex((l) => l.matches(".spin")), dots = $(".dotsv"), r = dots.getBoundingClientRect(), y = r.top + 10 + (r.height - 20) * (spin + .5) / dots.children.length;
+    dots.setPointerCapture = () => {}; for (const t of ["pointerdown", "pointermove", "pointerup"]) dots.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 9, clientX: r.left + 10, clientY: y }));
+    const stage = $(".stage"); await until("the dots lead to the wheel, and it stops", () => stage.matches(".calls"), 25000);
+    same("the page of that dot", at(), spin);
+    await swipe(500, 505, 60, 330, stage); ok("a swipe to the right: all of them", stage.matches(".listed") && $$(".lists li").length > 1);
+    await swipe(500, 505, 330, 60, stage); ok("and away", !stage.matches(".listed")); same("no other tab from there", q("list"), "story");
+    const s = $(".tempo input"); s.value = 6; s.dispatchEvent(new Event("input", { bubbles: true })); ok("the speed slider", Object.keys(JSON.parse(localStorage["t2k-tempos"])).length === 1);
+    click("[data-lock]"); ok("a page on its lock", $(".waits.shut") && $(".waits [type=range]").disabled); click("[data-lock]"); ok("and open again", !$(".waits.shut"));
+    // the covers under your finger
+    $$("[data-again]").at(-1).click(); await wait(300); key(box.isConnected ? box : $("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown");
+    const wall = await until("the covers", () => $(".wall button") && $(".mosaic").popped && $(".wall"), 20000); await wait(1200);
+    const b = $$("button", wall)[3], c = b.getBoundingClientRect(), o = { bubbles: true, pointerType: "touch", pointerId: 4, clientX: c.x + c.width / 2, clientY: c.y + c.height / 2 };
+    b.dispatchEvent(new PointerEvent("pointerdown", o)); ok("a cover tells its song", $(".which b")?.textContent && b.matches(".at")); b.dispatchEvent(new PointerEvent("pointerup", o));
+    // sideways: another tab
+    key($("#leaves"), "Home"); await wait(900); const page = $("#page"); page.setPointerCapture = () => {};
+    for (const [t, x] of [["pointerdown", 350], ["pointermove", 300], ["pointermove", 150], ["pointerup", 100]]) { $(".cover").dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 5, isPrimary: true, clientX: x, clientY: 500 })); await wait(20); }
+    await until("a swipe sideways: the Top 2000", () => q("list") === "t2k" && rows().length);
+  },
+
+  // ---------------------------------------------------------------- how fast: the middle one of a few times, in ms
+  async speed() {
+    const ms = async (what, n, f, before = () => {}) => { const all = []; for (let i = 0; i < n; i++) { await before(i); await wait(120); const t0 = performance.now(); await f(i); $("#page").offsetHeight; all.push(performance.now() - t0); } checks.push([what, true, `${Math.round(all.sort((a, b) => a - b)[n >> 1])} ms`]); };
+    await ready(); await wait(500);
+    const paint = performance.getEntriesByType("paint").at(-1)?.startTime, long = await new Promise((done) => { const l = []; new PerformanceObserver((e) => l.push(...e.getEntries())).observe({ type: "longtask", buffered: true }); setTimeout(() => done(l), 100); });
+    checks.push(["opening: first paint", true, `${Math.round(paint)} ms`], ["opening: work in all", true, `${Math.round(long.reduce((n, l) => n + l.duration, 0))} ms`]);
+    const go = (a) => { history.pushState({}, "", a); dispatchEvent(new PopStateEvent("popstate", { state: null })); }, years = T().years;
+    await ms("another edition", 5, (i) => go(`?list=t2k&year=${years.at(-2 - i)}`)); go("?list=t2k");
+    for (const text of ["a", "de", "queen"]) await ms(`search "${text}"`, 5, () => type($("#q"), text)); key($("#q"), "Escape"); type($("#q"), ""); key($("#q"), "Escape");
+    await ms("the badges unfold", 3, () => click("#sort"), () => { if (!$("#badges").hidden) click("#sort"); }); click("#sort");
+    await ms("a song opens", 5, (i) => click(".open", rows()[i * 3]));
+    await tab("own"); await ms("the own list again", 3, () => go("?list=own")); await tab("you"); const names = $$(".you [data-me]").map((b) => b.dataset.me), pick = (i) => click($$("[data-me]").find((b) => b.dataset.me === names[i % names.length]));
+    await ms("Stats of somebody", names.length, pick); await ms("Stats of somebody seen before", names.length, pick);
+    await tab("story"); await ms("Wrapped of somebody", names.length, pick);
+    // frames: how long the browser is busy with each, on the pages that move
+    pick(0); await wait(200); const box = $("#leaves"), leaves = $$(".leaf"), stage = $(".stage");
+    const frames = async (what, time) => { const all = []; let last = performance.now(), on = true; const step = (t) => { all.push(t - last); last = t; if (on) requestAnimationFrame(step); }; requestAnimationFrame(step); await wait(time); on = false; all.sort((a, b) => a - b); checks.push([`frames: ${what} (middle, slowest twentieth)`, true, `${Math.round(all[all.length >> 1])}, ${Math.round(all[Math.floor(all.length * .95)])} ms`]); };
+    key(box, "ArrowDown"); await wait(300); await frames("the calendar", 4000);
+    key(box, "ArrowDown"); await until("the covers", () => $(".mosaic").popped, 20000); key(box, "ArrowDown"); await wait(1000); await frames("which made the list", 4000);
+    key(box, "ArrowDown"); await until("the wheel turns", () => stage.wheel?.turns, 20000); await frames("the wheel", 3000);
+    key(box, "End"); await wait(1500); key(box, "ArrowUp"); await wait(900); await frames("the searchlight", 4000);
+  },
+
+  // ---------------------------------------------------------------- the password: a list that's encrypted here, as the tools do it
+  async gate({ shots }) {
+    const PASS = "throwaway-test-pass", enc = new TextEncoder(), b64 = (u) => btoa(String.fromCharCode(...u));
+    expected = ["404", "No own list", "Nope", "No list for this password"];
+    const base = await crypto.subtle.importKey("raw", enc.encode(PASS), "PBKDF2", false, ["deriveBits"]), bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode("scrobblestudio-share-v1"), iterations: 600000, hash: "SHA-256" }, base, 512));
+    const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bits.slice(0, 32))).slice(0, 16)].map((x) => x.toString(16).padStart(2, "0")).join(""), iv = crypto.getRandomValues(new Uint8Array(12));
+    const songs = T() || (await Engine.t2k.ready()), inside = songs.byYear.at(-1), of = (i) => songs.songs[inside[i]], y = songs.years.at(-1);
+    const snap = { v: 1, title: "Geheim fruit", people: Engine.people(["Appel", "Banaan"]), songs: [...Array(30).keys()].map((i) => ({ a: of(i * 9).a, t: of(i * 9).t, v: i % 3 ? [["Appel", [y]]] : [["Appel", [y - 1, y]], ["Banaan", [y]]], s: ["testtest", "cover"] })), more: [{ a: of(700).a, t: of(700).t, v: [["Appel", [y - 5]]] }, { a: "De Verzonnen Band", t: "Van vroeger", v: [["Appel", [y - 5]]] }] };
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await crypto.subtle.importKey("raw", bits.slice(32), { name: "AES-GCM" }, false, ["encrypt"]), enc.encode(JSON.stringify(snap))));
+    await fetch(`/lists/${id}.json`, { method: "POST", body: JSON.stringify({ v: 1, cipher: "AES-256-GCM", iv: b64(iv), data: b64(data) }) });
+    await until("the password screen", () => $("#gate").open); if (shots) await ask({ shot: "gate" });
+    ok("the list behind it", rows().length === 2000 && $("#tabs").hidden);
+    const go = async (text) => { $("#gatePw").value = text; click("#gateForm .do"); await until("an answer", () => !$("#gateForm .do").disabled, 15000); };
+    await go("not-the-password"); ok("a wrong password says so", $("#gate").open && /Geen lijst/.test($("#gateMsg").textContent), $("#gateMsg").textContent);
+    await go(` ${PASS} `); ok("the right one opens Wrapped", !$("#gate").open && $(".leaf.cover"));
+    click(".cover [data-me]"); await wait(100); ok("without Spotify there's a button for it", $("#joinSp, #spHow")); await tab("own"); same("the list has its name", $("#title").textContent, "Geheim fruit");
+    await tab("you"); same("votes of other years count for yourself", Number($(".tiles b").textContent), 32);
+    await ask({ reload: "", then: "gate2", checks: checks.splice(0) });
+  },
+  async gate2() {                                               // the same browser, opened again
+    expected = ["404", "No own list", "Nope", "No list for this password"];
+    await until("remembered: straight to Wrapped", () => $(".leaf.cover"), 15000); ok("no password asked", !$("#gate").open);
+    await tab("t2k"); click("#gear"); ok("the settings know the list", /Geheim fruit/.test($("#lists").textContent));
+    window.confirm = () => true; click("[data-drop]"); ok("forget it", !localStorage["friends2000-share"] && $("[data-keep]")); click("[data-keep]"); ok("or remember it after all", localStorage["friends2000-share"]);
+    click("#addBtn"); $("#pw").value = "nope-nope"; click("#addForm .do"); await until("another list", () => !$("#addForm .do").disabled, 15000); ok("a wrong password in the settings", /No list/.test($("#listMsg").textContent)); ok("without their password in what's kept", !Object.values(localStorage).join().includes("throwaway")); click("#closeSet");
+    // a list of only later (or earlier) years, while Wrapped is about another year
+    await tab("story"); const other = $(".cover [data-wrapped]:not(.on)"); if (other) { click(other); await wait(60); ok("Wrapped of another year", !BAD.test($("#leaves").textContent)); }
+  },
+
+  // ---------------------------------------------------------------- without internet
+  async offline() {
+    expected = ["Failed to fetch", "ERR_", "Couldn't load", "No own list"];
+    await navigator.serviceWorker.ready; await until("the service worker takes over", () => navigator.serviceWorker.controller, 15000);
+    const key = (await caches.keys()).find((k) => k.startsWith("top2000-v")), sw = await (await fetch("sw.js")).text(); same("one cache, of this version", [key, (await caches.keys()).length], [sw.match(/VERSION = "([^"]+)/)[1], 1]);
+    await fetch("tools/smoke.js"); await wait(300);
+    await ask({ stop: true });
+    ok("the server is off", await fetch("lists/x.json").then(() => false, () => true));
+    await ask({ reload: "?list=t2k&year=2010", then: "offline2", checks: checks.splice(0) });
+  },
+  async offline2() {
+    expected = ["Failed to fetch", "ERR_", "No own list", "Can't reach the website"];
+    await until("the page opens", () => rows().length === 2000, 15000); same("with what's in the address", $("#year b")?.textContent, "2010");
+    ok("where artists come from, and the map", (await Engine.t2k.origins()) && (await T2kWorld.load()));
+    await until("the password screen", () => $("#gate").open); $("#gatePw").value = "x"; click("#gateForm .do"); await until("an answer", () => $("#gateMsg").textContent && !$("#gateForm .do").disabled, 15000); ok("it doesn't say that the password is wrong", !/Geen lijst/.test($("#gateMsg").textContent), $("#gateMsg").textContent);
+  },
+};
+
+export function start(job, args = {}) {
+  checks = []; events = []; expected = [];
+  if (!["localhost", "127.0.0.1"].includes(location.hostname)) throw new Error("only on a test server");
+  JOBS[job](args).catch((e) => ok(`${job} runs to its end`, false, e.stack)).then(() => tell({ checks, expected }));
+  return {
+    async next() { if (!events.length) await new Promise((done) => (wake = done)); wake = null; return { ...events.shift(), expected }; },
+    go() { resume?.(); },
+    async all() { for (;;) { const e = await this.next(); if (!e.checks || e.then) { this.go(); continue; } const bad = e.checks.filter((c) => !c[1]); console.table(bad); return `${e.checks.length - bad.length} of ${e.checks.length} OK`; } },
+  };
+}

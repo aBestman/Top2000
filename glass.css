@@ -341,7 +341,7 @@ button, select { font: inherit; color: inherit; }
 @keyframes pop { from { scale: 0; rotate: var(--turn); } } .calm .wall button { animation: none; } .calm .head span { transition: none; }
 /* the songs of a card: five rows, then it scrolls */
 .leaf > div > .slab { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 16px -6px 0; padding: 2px 14px; border: 1px solid var(--edge); border-radius: 22px; background: var(--pane); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -1px 0 rgba(255, 255, 255, .06), inset 0 0 16px rgba(255, 255, 255, .045); }
-.leaf .rows { --row: 44px; } .leaf .rows:not(.all) { flex: 0 1 auto; min-height: calc(2 * var(--row)); max-height: calc(5 * var(--row)); overflow-y: auto; scrollbar-width: none; touch-action: pan-y; } .leaf .rows::-webkit-scrollbar { display: none; }
+.leaf .rows { --row: 44px; position: relative; } .leaf .rows:not(.all) { flex: 0 1 auto; min-height: calc(2 * var(--row)); max-height: calc(5 * var(--row)); overflow-y: auto; scrollbar-width: none; touch-action: pan-y; } .leaf .rows::-webkit-scrollbar { display: none; }
 .leaf .rows:not(.all):not(:has(li:nth-child(2))) { min-height: var(--row); }
 @media (max-height: 500px) { .leaf .rows:not(.all) { min-height: 0; } }      /* a phone on its side */
 .leaf .rows:not(.long) { touch-action: none; } .leaf .rows.long { overscroll-behavior: contain; }      /* js/t2kyou.js turns the pages */
@@ -396,7 +396,7 @@ button, select { font: inherit; color: inherit; }
 .leaf .name { display: flex; align-items: center; justify-content: space-between; gap: 12px; } :is(.leaf, .stage) .share { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 50%; background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; cursor: pointer; } .share:active { opacity: .6; }
 .share svg, .end svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .leaf .rows.sum { max-height: none; } .sum li { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 16px; } .sum em { font: 700 17px/1.2 var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.end { display: flex; gap: 10px; margin-top: 18px; } .end.whens { flex-wrap: wrap; margin-top: 10px; } .end .do { display: flex; align-items: center; gap: 9px; } .end .small { border-color: color-mix(in srgb, currentColor 34%, transparent); } .leaf:nth-child(3n + 2 of :not(.intro)) .do { background: var(--black); }
+.end { display: flex; gap: 10px; margin-top: 18px; } .end.whens { flex-wrap: wrap; margin-top: 10px; } .end .do { display: flex; align-items: center; gap: 9px; } .end .small { border-color: color-mix(in srgb, currentColor 34%, transparent); } .t-red .do { background: var(--black); }
 .swipe { position: absolute; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); width: 16px; height: 16px; border: solid currentColor; border-width: 0 3px 3px 0; transform: translateX(-50%) rotate(45deg); }
 /* you do nothing for a while: there's more below (urge() in js/t2kyou.js) */
 /* Wrapped between its first page and its last: no tabs (.bare), so the pages run on further down. A page that goes on by itself: a bar fills up (.fills, js/t2kyou.js). .nr: which page this is, while we're building */

@@ -11,7 +11,7 @@
       T2K.loading = fetch(new URL("data/top2000.json", location.href.replace(/[#?].*$/, "")))
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((d) => {
-          const songs = d.songs.map(([a, t, y, p], id) => ({ id, a, t, y, p, find: fold(t + " " + a) }));
+          const songs = d.songs.map(([a, t, y, p], id) => ({ id, a, t, y, p }));
           const byYear = d.years.map((_, yi) => {             // per edition: position-1 -> song id
             const list = new Int32Array(2000).fill(-1);
             for (const s of songs) if (s.p[yi]) list[s.p[yi] - 1] = s.id;
@@ -26,8 +26,11 @@
   // Matching: lower case, no accents, "&" = "and" (also Axwell Λ Ingrosso's "Λ" and "/\"), no punctuation, no
   // leading "the". Letters that aren't "a letter + accent" are written out (BLØF = Blof, Æ = ae, ß = ss).
   const LETTERS = { ø: "o", Ø: "o", æ: "ae", Æ: "ae", œ: "oe", Œ: "oe", ß: "ss", ł: "l", Ł: "l", đ: "d", Đ: "d", ı: "i" };
+  const PLAIN = /^[ -~]*$/;                                     // nothing but letters, digits and marks of a plain keyboard: most names, and much quicker
   function fold(s) {
-    return String(s).replace(/\s*(?:Λ|\/\\|∧)\s*/g, " & ").replace(/[øØæÆœŒßłŁđĐı]/g, (c) => LETTERS[c]).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/&/g, " and ")
+    s = String(s);
+    if (PLAIN.test(s) && !s.includes("/\\")) return s.toLowerCase().replace(/&/g, " and ").replace(/['`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    return s.replace(/\s*(?:Λ|\/\\|∧)\s*/g, " & ").replace(/[øØæÆœŒßłŁđĐı]/g, (c) => LETTERS[c]).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/&/g, " and ")
       .replace(/['’‘`´]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   }
   const foldArtist = (a) => fold(a).replace(/^the /, "");
@@ -179,10 +182,11 @@
     const artists = [...T.artists.values()].filter((e) => words.every((w) => e.key.includes(w)))
       .sort((a, b) => (b.key.startsWith(qs) - a.key.startsWith(qs)) || b.songs - a.songs).slice(0, 6)
       .map((e) => ({ key: e.key, name: e.name, songs: e.songs }));
-    const best = (s) => Math.min(...s.p.filter(Boolean));
+    if (T.found !== true) { T.found = true; for (const s of T.songs) { s.ft = fold(s.t); s.find = fold(s.t + " " + s.a); s.best = Math.min(...s.p.filter(Boolean)); } }      // only once you search
+    const first = (s) => s.ft.startsWith(qs);
     const songs = T.songs.filter((s) => words.every((w) => s.find.includes(w)))
-      .sort((a, b) => (fold(b.t).startsWith(qs) - fold(a.t).startsWith(qs)) || best(a) - best(b)).slice(0, 8)
-      .map((s) => ({ id: s.id, title: s.t, artist: s.a, best: best(s) }));
+      .sort((a, b) => first(b) - first(a) || a.best - b.best).slice(0, 8)
+      .map((s) => ({ id: s.id, title: s.t, artist: s.a, best: s.best }));
     return { artists, songs };
   }
 
@@ -245,7 +249,7 @@
     }
     const idOf = new Map([...keys, ...apart.keys()].map((k, i) => [k, i]));
     const extra = [...apart.values()].map((s, i) => ({ ...s, id: keys.length + i, p: years.map(() => 0), by: [] }));
-    const songs = [...byKey.values()].map((s, id) => ({ id, a: s.a, t: s.t, y: s.y, p: years.map(() => 0), find: fold(s.t + " " + s.a), votes: s.votes, real: s.real, by: s.by, spotify: s.spotify }));
+    const songs = [...byKey.values()].map((s, id) => ({ id, a: s.a, t: s.t, y: s.y, p: years.map(() => 0), votes: s.votes, real: s.real, by: s.by, spotify: s.spotify }));
     const byYear = years.map((y, yi) => {
       const ri = R.years.findLastIndex((x) => x <= y), now = (s) => (s.real ? s.real.p[ri] || 1e5 : 1e6), best = (s) => (s.real ? Math.min(...s.real.p.filter(Boolean)) : 1e6);
       const list = songs.filter((s) => s.votes[yi]).sort((a, b) => b.votes[yi] - a.votes[yi] || now(a) - now(b) || best(a) - best(b) || a.t.localeCompare(b.t));
