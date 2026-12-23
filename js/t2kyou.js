@@ -432,11 +432,12 @@ window.T2kYou = (() => {
       box.querySelector("svg").innerHTML = `<mask id="lamp" maskUnits="userSpaceOnUse" x="0" y="-8" width="110" height="${H + 16}"><rect fill="#fff"/></mask><rect class="glow"/>${g.decades.map((x) => `<path class="ten" d="M${g.X - 26} ${x.at.toFixed(1)}h16"/>`).join("")}<g class="dim">${line}${g.dots.map(dot).join("")}</g><g class="lit" mask="url(#lamp)">${line}${g.dots.map(dot).join("")}</g><g class="mean"><path d="M${g.X - 24} ${at}H${g.X + 25}"/><circle cx="${g.X}" cy="${at}" r="6"/></g>`;
       box.querySelector(".tens").innerHTML = g.decades.map((x) => `<button type="button" data-ten="${x.d}" aria-label="De jaren ${tens(x.d)}" style="top:${x.from.toFixed(1)}px;height:${(x.to - x.from).toFixed(1)}px"${x.n ? "" : " disabled"}><span style="top:${(x.at - x.from).toFixed(1)}px"${x.name ? "" : " hidden"}>${tens(x.d)}s</span></button>`).join("");
       const say = box.querySelector(".best .say"), now = box.now ?? g.decade; say.style.minHeight = ""; marked(box, g.decade); say.style.minHeight = say.offsetHeight + "px";      // your favourite has the longest line: the list stays where it is
-      const wide = getComputedStyle(tells).display === "grid", first = tells.querySelector(".first"), best = tells.querySelector(".best"), room = H - 4 * BALL - 20;      // the list: as many whole lines as there's room for
+      const wide = getComputedStyle(tells).display === "grid", first = tells.querySelector(".first"), best = tells.querySelector(".best"), room = H - 4 * BALL - 20;      // the list: four lines, or as many whole ones as there's room for
       rows.style.maxHeight = ""; const other = (wide ? 0 : first.offsetHeight) + best.offsetHeight - rows.offsetHeight;
-      rows.style.minHeight = 0; rows.style.maxHeight = `${44 * Math.max(1, Math.min(5, Math.floor((room - other) / 44)))}px`; 
+      rows.style.minHeight = 0; rows.style.maxHeight = `${44 * Math.max(1, Math.min(4, Math.floor((room - other) / 44)))}px`; 
       const top = 2 * BALL + 10, down = (h) => Math.max(top, Math.min(H - top - h, g.y(f.age) - first.offsetHeight / 2));
-      box.from = down(first.offsetHeight); box.to = down(tells.offsetHeight); marked(box, now); sized(box);
+      box.from = down(first.offsetHeight); box.to = Math.min(box.from, mid(top, H - top - tells.offsetHeight, .3));      // with the list it goes up, for some air below
+      marked(box, now); sized(box);
     }
     const g = box.g, el = (q, all) => (all ? box.querySelectorAll(q) : box.querySelector(q)), pop = (t, c = 1.7, d = 280) => { const x = part(ms, t, t + d) - 1; return Math.max(0, 1 + (c + 1) * x ** 3 + c * x ** 2); };      // c: how far past its size
     const up = 1 - (1 - part(ms, AGE.line, AGE.hit)) ** 4, when = (y) => mid(AGE.dots, AGE.down, Math.max(0, Math.min(1, (y - g.y(g.young.y)) / (g.y(g.old.y) - g.y(g.young.y)))));      // it shoots out and slows down, past the decades; the dots: from the top down
@@ -1317,13 +1318,13 @@ window.T2kYou = (() => {
       for (const [q, y] of [["young", BALL], ["old", h - BALL]]) { font(16, 800); put(text(`.year.${q}`), d.X - 32, y + 6, "right"); }
       g.restore();
       for (const [q, y] of [["young", top + BALL], ["old", top + h - BALL]]) { font(16, 700); put(clip(text(`.vote.${q} b`), R - C), C, y - 1); font(14, 500); put(clip(text(`.vote.${q} small`), R - C), C, y + 17); }
-      const all = [...leaf.querySelectorAll(".rows li.mine")], rows = all.slice(0, 5), rest = all.length - rows.length;
+      const all = [...leaf.querySelectorAll(".rows li.mine")], rows = all.slice(0, 4), rest = all.length - rows.length, E = R - 28;      // E: where the list ends
       const tall = 20 + 92 + 18 + 30 + 10 + rows.length * ROW + (rest ? 28 : 0);
-      let y = top + Math.max(66, Math.min(h - 66 - tall, d.y(told.f.age) - 70));
+      let y = top + Math.max(66, Math.min(66 + (h - 132 - tall) * .3, d.y(told.f.age) - 70));
       font(17, 700); put(text(".first small"), C, y + 14); const [n, u] = text(".first h2").split(" "); font(96, 800); put(n, C - 4, y + 96, "left", red); const nw = wide(n); font(40, 800); put(u, C + nw + 6, y + 96, "left", red); y += 130;
       let x = C; for (const part of leaf.querySelector(".best .say").childNodes) { const hot = part.nodeName === "B"; hot ? font(24, 800) : font(17, 600); put(part.textContent, x, y + 22, "left", hot ? red : "#fff"); x += wide(part.textContent); } y += 40;
-      glass(C - 6, y, R - C + 12, rows.length * ROW + (rest ? 28 : 0), 20);
-      rows.forEach((li, i) => { const base = y + i * ROW + 25; if (i) { g.fillStyle = "rgba(255, 255, 255, .2)"; g.fillRect(C + 6, y + i * ROW, R - C - 12, .8); } font(15, 700); const yr = text("em", li), rw = wide(yr); put(yr, R - 6, base, "right"); put(clip(text("b", li), R - C - 24 - rw), C + 6, base); });
+      glass(C - 6, y, E - C + 12, rows.length * ROW + (rest ? 28 : 0), 20);
+      rows.forEach((li, i) => { const base = y + i * ROW + 25; if (i) { g.fillStyle = "rgba(255, 255, 255, .2)"; g.fillRect(C + 6, y + i * ROW, E - C - 12, .8); } font(15, 700); const yr = text("em", li), rw = wide(yr); put(yr, E - 6, base, "right"); put(clip(text("b", li), E - C - 24 - rw), C + 6, base); });
       if (rest) { font(14, 400); put(`en nog ${num(rest)}`, C + 6, y + rows.length * ROW + 18); }
       font(14, 600); g.globalAlpha = .75; put(clip(`${told.f.who.name} · ${hooks.lists().own.name}`, R - L), L, H - 16);
       return c;
