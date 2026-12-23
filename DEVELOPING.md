@@ -10,7 +10,10 @@ lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kep
 data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)
 sw.js                 opens without internet                tools/release.ps1  checks and raises the version
 ```
-It was split off from Scrobble Studio on 2026-12-23 and shares no code with it any more. Two things they still share, because both
+It was split off from Scrobble Studio on 2026-12-23 and shares no code with it any more. It owns the Top 2000 data and the vote lists:
+Scrobble Studio has a copy of data/top2000.json and data/top2000_artists.json (its release takes over what changed here) and may read the
+lists from here, so keep their shape, or change it there too. A fix in the matching or the labels (js/lists.js) belongs in its
+js/engine-top2000.js as well. Two things they share because both
 are at abestman.github.io: the browser's storage (that's why remembered lists and Spotify kept working; keys start with `friends2000-` or
 `t2k-`, Scrobble Studio's with `ss-`) and the caches (ours start with `top2000-`). Never touch the others.
 
@@ -23,7 +26,8 @@ are at abestman.github.io: the browser's storage (that's why remembered lists an
 A list is `{ v, cipher, iv, data }` in `lists/<id>.json`: songs with who voted in which year, Top 2000 facts and Spotify links, encrypted with a
 password. One PBKDF2-SHA256 step (600k, fixed salt) gives 64 bytes: a hash of the first half is the file name, the second half the AES-GCM
 key. So **each password opens its own list**, and the file names give nothing away. `shareKey()` in the tools' page/shares.js and in js/t2klink.js must stay the same, salt included. Taking a list offline = removing its file.
-For testing there is `data/own-test.json` (localhost only, in .gitignore, **never commit it**: it has names and votes in it):
+For testing: `py -I top2000-tools/test_site.py` (in the ScrobblerStudio folder, or "friends2000" in its launch.json) shows this folder at http://localhost:8771/,
+with a pretend Spotify link, so the covers, the mosaic and the wheel are there; nothing is ever sent to Spotify. It reads `data/own-test.json` (localhost only, in .gitignore, **never commit it**: it has names and votes in it):
 `{ name, people: [names], lists: [{ who, year, tracks: [[artist, title], ...] }] }`.
 - Where artists come from (`data/top2000_artists.json`, made with `top2000-tools/artist_origins.py`): `{ source, countries: { code: [Dutch
   name, English name] }, artists: [[name,
@@ -32,7 +36,7 @@ For testing there is `data/own-test.json` (localhost only, in .gitignore, **neve
   would show the votes): those are in `votes-db/artist_origins.json`, outside this repository.
 
 ## The page
-- **New look**: glass.css (rules at the top), for the whole page.
+- **The look**: glass.css (rules at the top), for the whole page.
   Long lists go in groups of 50 with `content-visibility` on the group: per row it scrolled much slower.
 - **Broadcast hours** (`hours` in data/top2000.json, per edition): `last` = the last hour on air (Dutch time), `from` =
   the first position of each hour, one hour back each time. Read from the headings on nporadio2.nl/top2000 (2021-2026;
@@ -43,7 +47,7 @@ For testing there is `data/own-test.json` (localhost only, in .gitignore, **neve
   the same shape as the Top 2000 (most votes first; the edition of a year counts all votes up to that year). It
   opens the encrypted lists (js/t2klink.js).
   With none remembered it reads `data/own-test.json`, only on localhost: `{ name, people: [names], lists: [{ who, year, tracks: [[artist, title], ...] }] }`, with the
-  names of voters in it. **Never commit that file** (the repo is public; it's in .git/info/exclude). Without it there are no tabs.
+  names of voters in it. **Never commit that file** (the repo is public; it's in .gitignore). Without it there are no tabs.
 - **Stats and Wrapped** (js/t2kyou.js; Wrapped is called `story` in the code and the address, and is all in Dutch: `num()` and `telt()` instead of `fmt()` and `many()`. After the cover comes `calendar()`, the days of the year in one column that `roll()` moves to the week of the Top 2000, with the song `OPEN`. With Spotify linked the first cards are `walled()`, one stage that stays put (`.pair`): the covers of this year's votes, popping up one by one (`popUp()`), which of them made the list (`sift()`), then those as a wheel that stops at your biggest climber, your highest new one (if any) and the one that fell the most, each time after a page of its own with what that was in the whole country, where it keeps turning (`wheel()`; `wheelAt()` draws it at any moment; a swipe to the side there gives the whole list, `sideways()`, and the bubble `.call` asks for it); without it the cards "Stemmen", "In de lift" and "Bergafwaarts" (`flat`). The addresses of the covers are kept in `t2k-spotify-covers`): two tabs about one voter of the own list. Speeds: one for all of Wrapped (`t2k-tempo`) and one per page by its name on top of that (`t2k-tempos`, `kindOf()`); "Kopieer snelheden" on the cover copies them, to put in `LOCKED`. Pages follow your finger and go on or back on a spring (`lean()`, `settle()`); a tap on the turning wheel goes on too. A page with nothing to look at goes on by itself (`auto` on its card, ms), only if you came from the one before and touched nothing; the others give a sign after `URGE` ms (`urge()`: the arrow, or the wheel hops). `facts()` works everything out once; `STATS` (panes) and `STORY`
   (pages) only show it, so something new is one entry there. The page opens on Wrapped when nothing is in the address; the lists say `list=t2k` or `list=own`. Who you are is kept on the device (`t2k-me`). Wrapped plays its songs in a player that nobody sees (js/t2kembed.js), for now with a link too (`INSTEAD`; false = in the Spotify app): whole songs with fades by the Web Playback SDK for who linked with Premium and the permission "streaming", otherwise samples of 30 seconds by the embedded player (never more than that on a phone; `HOW` in js/t2kyou.js says at the names what you hear and what to do), if the list came with Spotify's addresses (`t2k-story-sound` = "0": not) (which years count on which card: above `STORY`). `facts(who, year)` gives the list as it was in that year (only the votes up to then); Wrapped can show any year the voter voted in (`wrapped`), and someone who didn't vote in the latest year gets the cover, the calendar and a page (`skip`) with the way to an earlier year. Matches go by songs in common first, then by share; Wrapped's `pairs` only compare that year's lists. `picture()` draws a card as a 1080 × 1920 image to share; it reads the card itself, so a change in the design (glass.css) may need one there too. Wrapped shows the songs' covers
   (`T2kLink.sleeve()`, never stored). On Stats, `votes()` draws the ring and its list (`FATES`: rising, new, back, unchanged, dropping, out, wildcard; `cut` = what's chosen), `about()` what unfolds under a song;
@@ -59,5 +63,5 @@ For testing there is `data/own-test.json` (localhost only, in .gitignore, **neve
   up (remembered in `t2k-spotify-tracks`) and plays it on the open Spotify app: needs Premium and two more scopes, which logins of before don't have
   ("Connect again"). The button beside the search, "Play songs when I tap them" (`t2k-play-open`, off by default), does the same for a song you tap; while it's on the lists have no play buttons. The song that's playing is a pill at the bottom with its position; its cover pauses and plays, its text = go there. Test only with a mocked fetch.
 - **"you tried so hard..."** (`tried()` in js/t2kyou.js): only for who voted for a song that was in the edition before and is out now; the one that was highest. The line below it (`course()`, `draws()`) is real at every year; the dives in between are for show. On localhost
-  everybody else gets the song in `SAMPLE`: **take `SAMPLE` out before a release**.
+  everybody else gets the song in `SAMPLE`: that never happens on the website.
 - **Testing while building**: only the pages of Wrapped that changed, with the ones next to them, at phone size (412 × 915), with `tools/slide.js`. The complete check (every page, a small phone, desktop, without Spotify, the images to share, the smoke test) is for a release.

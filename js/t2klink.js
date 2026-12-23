@@ -6,7 +6,7 @@ window.T2kLink = (() => {
   const STORE = "friends2000-share";                            // { cur, lists: [{ id, key, title }] }: derived keys, never passwords
   const SP_STORE = "friends2000-spotify", SP_VERIFIER = "friends2000-sp-verifier", SP_SCOPE = "user-read-currently-playing";
   const SP_SONGS = "streaming user-read-email user-read-private";      // whole songs in Wrapped (js/t2kembed.js); Spotify's player asks for all three
-  const SP_PLAY = "user-read-playback-state user-modify-playback-state";        // only asked for here: the share page never plays
+  const SP_PLAY = "user-read-playback-state user-modify-playback-state";        // for playing, asked for when you want that
   const DEV = location.hostname === "localhost";      // only there: the test list (see DEVELOPING.md)
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
