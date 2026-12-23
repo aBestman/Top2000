@@ -142,7 +142,15 @@ window.T2kYou = (() => {
         ownNow: fresh.filter((s) => s.by.length === 1 && !nl(s)).length,
         // This year's that aren't in the Top 2000, but that others voted for this year too: [song, those others]; the most of them first, then in no order (but always the same one).
         nearly: fresh.filter((s) => !nl(s)).map((s) => [s, s.by.filter((b) => b.name !== who.name && b.years.includes(year))]).filter(([, w]) => w.length).sort((a, b) => b[1].length - a[1].length || mixed(a[0]) - mixed(b[0])),
-        shared: [...all].sort((a, b) => b.by.length - a.by.length || rank(a) - rank(b) || a.p[oi] - b.p[oi]),
+        ...(() => {                                             // for Prijsschieten: everybody who voted this year, with only those votes; and every two of them, the best match first
+          const souls = group.map((p) => {
+            const list = now(of(p.name), p.name), dated = list.filter((s) => s.y).sort((a, b) => b.y - a.y || rank(a) - rank(b));
+            return { ...p, list, dated, made: list.filter(nl), born: dated.length ? dated.reduce((n, s) => n + s.y, 0) / dated.length : null, won: sum(list, 1), lost: sum(list, -1) };
+          }).filter((p) => p.list.length);
+          return { souls, duos: souls.flatMap((a, i) => souls.slice(i + 1).map((b) => {
+            const shared = a.list.filter((s) => b.list.includes(s)); return { both: [a, b], shared, match: shared.length / Math.min(a.list.length, b.list.length) };
+          })).sort(closest) };
+        })(),
         theirs: (name) => now(of(name), name).filter((s) => nl(s) && !by(s, who.name)).sort((a, b) => nl(a) - nl(b)),      // this year, in the Top 2000, never chosen by you
         pairs: group.filter((p) => p.name !== who.name).map((p) => {      // Wrapped: only this year's lists, of those who voted this year
           const theirs = now(of(p.name), p.name), shared = fresh.filter((s) => by(s, p.name)?.years.includes(year));
@@ -270,7 +278,7 @@ window.T2kYou = (() => {
 
   // ---------------------------------------------------------------- "Wrapped" (in the code: story), in Dutch
   // list: [song, what's on the right]; it scrolls after five rows, unless all = true. song: what plays at this card.
-  // Which votes count: all years in Stemmen, Trouw and the classic; everywhere else
+  // Which votes count: all years in Stemmen and Trouw; everywhere else
   // only those of this year. Muzikale match and Smaken verschillen: only those who voted this year. "This year" is the one Wrapped is about.
   // fresh(list): the first song of it that no card before it plays (or just the first; the first card picks last); fresh(list, true): any of those, by chance.
   const at = (f) => (s) => [s, f.nl(s) ? `#${num(f.nl(s))}` : "–"];
@@ -305,8 +313,7 @@ window.T2kYou = (() => {
       return { world: { top: [...l, ...more].slice(0, 5).map(([code, votes], i) => ({ code, votes, won: i < 3 && votes > 0, ink: !votes ? null : MEDALS[i] || "#b3262f", look: !votes ? 350 : [0, 2100, 1800][i] || 650, haste: !votes || i > 2 ? .55 : 1 })).reverse(), list: ranked(f, l[0][2]).map((s) => [s]) }, kind: "wereldkaart" };
     },
     (f, fresh) => f.years.length > 2 && f.loyal.length > 0 && { title: "Trouw", value: num(f.loyal.length), text: `${f.loyal.length === 1 ? "nummer" : "nummers"} waar je elk jaar weer op stemt!`, list: ranked(f, f.loyal).map(at(f)), song: fresh(f.loyal, true) },
-    (f) => { const s = f.shared[0]; return s.by.length > 1 && { kind: "klassieker", title: esc(s.t), value: `${s.by.length}/${f.group}`, text: "van jullie stemden ooit op dit nummer, een klassieker!",
-      list: f.shared.slice(0, 5).map((x) => [x, `${x.by.length}/${f.group}`]), all: true, song: s }; },
+    ...["young", "old", "climbs", "drops", "hip", "pair"].map((key) => (f, fresh) => prize(key, f, fresh)),      // Prijsschieten
     (f, fresh) => { const o = f.pairs[0]; return o?.shared.length > 0 && { title: "Muzikale match", value: esc(o.name), text: `${telt(o.shared.length, "nummer", "nummers")} gemeen, de beste match.`, list: ranked(f, o.shared).map(at(f)), song: fresh(o.shared, true) }; },
     (f, fresh) => {
       if (f.pairs.length < 2) return null;
@@ -319,6 +326,37 @@ window.T2kYou = (() => {
       f.age && ["Muzikale leeftijd", String(f.year - f.age)], f.fresh.length && ["Alleen jij koos", telt(f.ownNow, "nummer", "nummers")], f.pairs[0]?.shared.length && ["Muzikale match", esc(f.pairs[0].name)]].filter(Boolean) }),
   ];
   const ELSEWHERE = ["AU", "BR", "JP", "ZA", "IS", "CA", "MX", "NO", "IT", "ES", "EG", "IN", "AR", "NZ"], MEDALS = ["#eebc3f", "#c3cad3", "#c47c48"];      // gold, silver and bronze
+  // Prijsschieten: six prizes in the group, about the votes of this year. Everybody who voted is a target at the booth; they're shot down one by one, the furthest from the
+  // prize first, until who wins it is left. score: the lowest wins (null: doesn't take part); say, song: about the winner; you: about you, when it's someone else.
+  // Its song is the best one for the prize that no page before it plays; the words above it say whether that's really the first (what) or one after it (also).
+  const oldAs = (f, p) => f.year - Math.round(p.born), PRIZES = {
+    young: { title: "Jongste ziel", ask: "Wie heeft de jongste smaak?", score: (p) => p.born && -p.born, say: (p, f) => `Muzikale leeftijd: <b>${oldAs(f, p)} jaar</b>!`, you: (p, f) => p.born && `Jouw muzikale leeftijd is ${oldAs(f, p)}`, song: (p, f, best) => best(p.dated, "Nieuwste stem", "Ook van deze tijd", (s) => s.y) },
+    old: { title: "Oudste ziel", ask: "Wie heeft de oudste smaak?", score: (p) => p.born, say: (p, f) => `Muzikale leeftijd: <b>${oldAs(f, p)} jaar</b>!`, you: (p, f) => p.born && `Jouw muzikale leeftijd is ${oldAs(f, p)}`, song: (p, f, best) => best([...p.dated].reverse(), "Oudste stem", "Ook lekker oud", (s) => s.y) },
+    climbs: { title: "Koploper", ask: "Wie won de meeste plekken?", score: (p) => -p.won, none: (p) => !p.won, say: (p) => `<b>${telt(p.won, "plek", "plekken")}</b> gestegen!`, you: (p) => `Jij won ${telt(p.won, "plek", "plekken")}`, song: (p, f, best) => best(p.list.filter((s) => f.step(s) > 0).sort((a, b) => f.step(b) - f.step(a)), "Grootste stijger", "Ook flink gestegen", (s) => `+${num(f.step(s))}`) },
+    drops: { title: "Achterblijver", ask: "Wie verloor de meeste plekken?", score: (p) => -p.lost, none: (p) => !p.lost, say: (p) => `<b>${telt(p.lost, "plek", "plekken")}</b> gezakt...`, you: (p) => `Jij verloor ${telt(p.lost, "plek", "plekken")}`, song: (p, f, best) => best(p.list.filter((s) => f.step(s) < 0).sort((a, b) => f.step(a) - f.step(b)), "Grootste daler", "Ook flink gezakt", (s) => `−${num(-f.step(s))}`) },
+    hip: { title: "Hipster", ask: "Wie had de minste stemmen in de lijst?", score: (p) => p.made.length, none: (p) => p.made.length === p.list.length, say: (p) => (p.made.length ? `Maar <b>${p.made.length} van de ${p.list.length}</b> stemmen ${p.made.length === 1 ? "haalde" : "haalden"} de lijst!` : "<b>Geen enkele</b> stem haalde de lijst!"),
+      you: (p) => `Bij jou ${p.made.length === 1 ? "haalde" : "haalden"} ${p.made.length} van de ${p.list.length} de lijst`, song: (p, f, best) => best(p.list.filter((s) => !f.nl(s)).sort((a, b) => a.by.length - b.by.length || mixed(a) - mixed(b)), "Haalde de lijst niet") },
+    pair: { title: "Beste muzikale paar", ask: "Wie passen het best bij elkaar?", say: (d) => `<b>${telt(d.shared.length, "nummer", "nummers")}</b> gemeen!`, song: (d, f, best) => best([...d.shared].sort((a, b) => a.by.length - b.by.length || f.rank(a) - f.rank(b)), "Kozen ze allebei", "", (s) => (f.nl(s) ? `#${num(f.nl(s))}` : "")) },
+  };
+  function prize(key, f, fresh) {
+    const z = PRIZES[key], duo = key === "pair" && f.duos[0]; let line;      // line: the winners first
+    if (duo === false) line = f.souls.filter((p) => z.score(p) !== null).sort((a, b) => z.score(a) - z.score(b) || b.list.length - a.list.length);
+    else if (!duo?.shared.length) return null; else line = [...new Set(f.duos.flatMap((d) => d.both))];
+    if (line.length < (duo ? 3 : 2) || z.none?.(line[0])) return null;
+    const won = line.slice(0, duo ? 2 : 1), its = duo || won[0], mine = f.souls.find((p) => p.name === f.who.name), [song, what, right] = z.song(its, f, (list, what, also, right) => { const s = fresh(list); return [s, s === list[0] || !also ? what : also, s && right ? right(s) : ""]; });
+    return { prize: { ...z, say: z.say(its, f), you: won.includes(mine) ? (duo ? "Jij hoort erbij!" : "Dat ben jij!") : (mine && z.you?.(mine, f)) || "", won: won.map((p) => p.name), out: line.slice(won.length).reverse().map((p) => p.name), what, right }, kind: z.title, song };
+  }
+  const shots = ({ out }) => { const from = 1000, gap = Math.min(560, 3600 / out.length), end = from + out.length * gap + 350; return { from, gap, end, all: end + 1100 }; };      // ms: the first shot, from one to the next, the winner
+  function shoot(leaf, c) {                                     // the sight goes from target to target; they fall by themselves (.booth in glass.css)
+    const el = leaf.querySelector(".scope"), t = shots(c), li = [...leaf.querySelectorAll(".goal")], of = (name) => li.find((x) => x.dataset.name === name), box = el.parentNode.getBoundingClientRect();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const spot = (x) => { const r = x.querySelector("i").getBoundingClientRect(), b = x.closest(".booth").getBoundingClientRect(); return `${(r.left + r.width / 2 - box.left).toFixed(1)}px ${(r.top + r.height / 2 - b.top + x.closest(".booth").offsetTop - el.offsetTop).toFixed(1)}px`; };
+    const all = t.end + 500, keys = [{ offset: 0, opacity: 0, scale: 1.6, translate: spot(of(c.out[0])) }, { offset: (t.from - 500) / all, opacity: 0, scale: 1.6, translate: spot(of(c.out[0])) }];
+    c.out.forEach((name, i) => { const at = t.from + i * t.gap, p = spot(of(name)); keys.push({ offset: (at - t.gap * .3) / all, opacity: 1, scale: 1, translate: p }, { offset: at / all, opacity: 1, scale: 1, translate: p }, { offset: (at + t.gap * .14) / all, opacity: 1, scale: 1.22, translate: p }); });
+    c.won.forEach((name, i) => keys.push({ offset: (t.end - 60 + i * 200) / all, opacity: 1, scale: 1, translate: spot(of(name)) }));
+    keys.push({ offset: 1, opacity: 0, scale: 2, translate: spot(of(c.won.at(-1))) });
+    el.animate(keys.map((k) => ({ ...k, easing: "ease-in-out" })), { duration: all / pace() });
+  }
   // The page .missed: the songs slide in one by one, then the words below them, then the names of who voted along are stamped on (glass.css).
   const BARS = 7, IN = 500, NEXT = 380, STAMP = 320;            // how many at most; ms: the first song, from one to the next, from one stamp to the next
   const missing = (list) => { const words = IN + list.length * NEXT + 500, names = words + 1000; return { words, names, all: names + list.reduce((n, [, w]) => n + w.length, 0) * STAMP + 200 }; };
@@ -475,7 +513,7 @@ window.T2kYou = (() => {
   function pages(f) {
     // Taken from the start: the songs of the pages that are about one song, and what the country chose. The others play something else.
     const own = songs(), home = (id) => own.find((s) => s?.real?.id === id)?.id;
-    const played = new Set([opening().id, f.up[0]?.id, f.entered[0]?.id, f.down[0]?.id, tried(f)?.id, f.shared[0]?.id, ...Object.values(f.country || {}).map((x) => x && home(x.id))]);
+    const played = new Set([opening().id, f.up[0]?.id, f.entered[0]?.id, f.down[0]?.id, tried(f)?.id, ...Object.values(f.country || {}).map((x) => x && home(x.id))]);
     const fresh = (list, any) => { const l = list.filter((s) => !played.has(s.id)), from = l.length ? l : list; return from[any ? Math.floor(Math.random() * from.length) : 0] || null; };
     const cards = STORY.map((p, i) => { if (!i) return null; const c = p(f, fresh); for (const s of [c?.song, c?.art]) if (s) played.add(s.id); return c; });
     cards[0] = STORY[0](f, fresh);                              // the first card picks last: by chance, one that's nowhere else
@@ -526,6 +564,7 @@ window.T2kYou = (() => {
     if (Object.values(COUNTRY).includes(k)) return [0, (first ? TURNS : 450) + 1200];
     if (Object.values(YOURS).includes(k)) return [(i === told.at && $(".stage")?.wheel?.stop) || 5200, PEEKS];
     if (k === "niet gehaald") return [0, missing(f.nearly.slice(0, BARS)).all];
+    const z = told.cards.find((c) => c.prize && c.kind === k); if (z) return [0, shots(z.prize).all];
     if (k === "wereldkaart") return [0, T2kWorld.lasts(tour())];
     if (k === "Muzikale leeftijd" && aged(f)) return [0, WAIT + AGE.all];
     if (k === "you tried") return [0, WAIT + course(f, tried(f)).all];
@@ -543,7 +582,7 @@ window.T2kYou = (() => {
   const kindOf = (c, pair) => (pair && c.wall ? "mozaïek" : c.sift ? "lijst gehaald" : c.chose ? COUNTRY[c.of] : c.spin ? YOURS[c.of] : c.kind || c.title);
   // The number of each page while we're building: always the same one, also when you don't get some of the pages before it. A new page goes in here
   // at its place (the one about the sound is 1b, so the others kept theirs). Without Spotify another page can stand in for one (second list); who didn't vote has a page without a number.
-  const ORDER = ["begin", "kalender", "mozaïek", "lijst gehaald", COUNTRY.up, YOURS.up, COUNTRY.entered, YOURS.entered, COUNTRY.down, YOURS.down, "you tried", "niet gehaald", "Muzikale leeftijd", "wereldkaart", "Trouw", "klassieker", "Muzikale match", "Smaken verschillen", "in het kort"];
+  const ORDER = ["begin", "kalender", "mozaïek", "lijst gehaald", COUNTRY.up, YOURS.up, COUNTRY.entered, YOURS.entered, COUNTRY.down, YOURS.down, "you tried", "niet gehaald", "Muzikale leeftijd", "wereldkaart", "Trouw", "Jongste ziel", "Oudste ziel", "Koploper", "Achterblijver", "Hipster", "Beste muzikale paar", "Muzikale match", "Smaken verschillen", "in het kort"];
   const nrOf = (k) => (k === "geluid" ? "1b" : 0) || ORDER.indexOf({ Stemmen: "mozaïek", "In de lift": YOURS.up, Bergafwaarts: YOURS.down }[k] || k) + 1 || "–";
   function mark() {                                             // the speeds, on the pages and at the slider
     document.querySelectorAll(".leaf").forEach((l, i) => l.style.setProperty("--pace", pace(i)));
@@ -687,7 +726,7 @@ window.T2kYou = (() => {
     wall.addEventListener("pointerup", (e) => {
       if (!go) return;
       const dx = e.clientX - go.x, dy = e.clientY - go.y, ms = Math.max(1, e.timeStamp - go.t);
-      if (ms < 350 && Math.abs(dy) > 45 && Math.abs(dy) > 1.3 * Math.abs(dx) && Math.abs(dy) / ms > .35) { pick(null); turn(dy < 0 ? 1 : -1); }
+      if (ms < 350 && Math.abs(dy) > 45 && Math.abs(dy) > 1.3 * Math.abs(dx) && Math.abs(dy) / ms > .35) { pick(null); const way = dy < 0 ? 1 : -1; if (!slips(way)) turn(way); }
     });
     wall.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") pick(null); });
     wall.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) pick(e.target); });
@@ -715,15 +754,35 @@ window.T2kYou = (() => {
     const was = head.getBoundingClientRect().top;
     wall.append(...imgs.map(([img, s]) => { const b = document.createElement("button"); b.type = "button"; b.dataset.vote = s.id; b.append(img); return b; }));
     size(); new ResizeObserver(() => { if (stage.isConnected) { size(); stage.again?.(); } }).observe(stage);
-    if (!calm()) head.animate({ translate: [`0 ${was - head.getBoundingClientRect().top}px`, "0 0"] }, { duration: 600 / pace(), easing: "cubic-bezier(.3, .7, .2, 1)" });      // from the middle to above the covers
     browse(wall, stage.querySelector(".which"));
-    const order = [...wall.querySelectorAll("button")].sort(() => Math.random() - .5);
+    popped(leaf, stage, was);
+    stage.querySelector(".share").hidden = false;
+  }
+  function popped(leaf, stage, was) {                           // the covers are on the wall: they pop up one by one. was: where the lines above it were
+    const head = stage.querySelector(".head"), calm = leaf.matches(".calm");
+    if (!calm) head.animate({ translate: [`0 ${was - head.getBoundingClientRect().top}px`, "0 0"] }, { duration: 600 / pace(), easing: "cubic-bezier(.3, .7, .2, 1)" });      // from the middle to above the covers
+    const order = [...stage.querySelectorAll(".wall button")].sort(() => Math.random() - .5);
     for (const [i, b] of order.entries()) {
       b.style.setProperty("--turn", `${Math.round(Math.random() * 50 - 25)}deg`);
       b.style.animationDelay = `${(450 + i * Math.min(90, 3200 / order.length)) / pace()}ms`;
     }
-    stage.querySelector(".share").hidden = false;
-    leaf.popped = calm() ? 0 : performance.now() + 4200 / pace();      // when they're all there
+    leaf.popped = calm ? 0 : performance.now() + 4200 / pace();      // when they're all there
+  }
+  // Its page once more, from the start, with the covers that are there already.
+  const popAgain = (leaf) => (leaf.up = poppingAgain(leaf, leaf.previousElementSibling, leaf.up));
+  async function poppingAgain(leaf, stage, first) {
+    const wall = stage.querySelector(".wall"), head = stage.querySelector(".head"), lines = stage.querySelectorAll(".head span"), both = [leaf, stage], calm = () => leaf.matches(".calm"), pause = async (ms) => { for (let t = 0; t < ms / pace() && !calm(); t += 50) await wait(50); };
+    wall.style.visibility = "hidden"; for (const el of both) el.classList.add("calm");      // calm: what was still on its way ends at once
+    await first;
+    leaf.popped = undefined; wall.style.visibility = "";
+    if (!leaf.isConnected) return;
+    if (leafAt(told.at) !== leaf || matchMedia("(prefers-reduced-motion: reduce)").matches) return void (leaf.popped = 0);      // gone again
+    const all = [...wall.children]; wall.replaceChildren(); for (const el of lines) el.classList.remove("on");
+    void stage.offsetWidth; for (const el of both) el.classList.remove("calm");
+    await pause(350);
+    for (const el of lines) { el.classList.add("on"); await pause(1500); }
+    if (!leaf.isConnected) return;
+    const was = head.getBoundingClientRect().top; wall.append(...all); popped(leaf, stage, was);
   }
   // A second after the covers are there: one in the middle lights up for a moment, to say you can touch them, with a line below if there's room for
   // it. Not any more once you did.
@@ -760,6 +819,7 @@ window.T2kYou = (() => {
     const mine = (sifting = {}), wall = stage.querySelector(".wall"), over = () => sifting !== mine || !stage.isConnected;
     const pause = async (ms) => { for (let t = 0; t < ms / pace() && !over(); t += 30) await wait(30); };
     stage.classList.remove("asked", "wheeled", "spun", "calls"); stage.classList.add("seeking"); stage.again = null; wall.answer = ""; wall.clear?.();
+    if (!leaf.matches(".calm")) for (const b of wall.querySelectorAll("button")) { b.classList.remove("hi"); dim(b, 0); }      // from the start: all of them light
     await popUp(leaf.previousElementSibling);
     if (over()) return;
     if (leaf.matches(".calm") || matchMedia("(prefers-reduced-motion: reduce)").matches) return sifted(stage);
@@ -878,7 +938,7 @@ window.T2kYou = (() => {
     const mine = (sifting = {}), still = matchMedia("(prefers-reduced-motion: reduce)").matches, calm = still || leaf.matches(".calm"), over = () => sifting !== mine || !stage.isConnected;
     await popUp(stage.nextElementSibling);
     if (over() || !stage.querySelector(".wall button")) return;
-    const was = stage.matches(".wheeled") ? stage.wheel : null, sheds = stage.matches(".spun") ? was.page : null;      // what it did on the page you come from
+    const was = stage.matches(".wheeled") ? stage.wheel : null, sheds = stage.matches(".spun") && !(own && was.page === page) ? was.page : null;      // what it did on the page you come from
     if (!was) sifted(stage);
     let d = disc(stage), last = null, t = 0;
     const m = (stage.wheel = { own, page, first: !own && !page && !calm && !was, at: was?.at || 0, speed: was?.speed || 0, sheds, read: Boolean(was && !was.own && was.page === page) });
@@ -1109,6 +1169,14 @@ window.T2kYou = (() => {
     const globe = () => {
       return `<section class="leaf world"><canvas aria-hidden="true"></canvas><aside class="spot" aria-live="polite"></aside><div><p class="name"><span>Welk land is jouw favoriet?</span></p><div class="home" aria-live="polite"><strong></strong><p style="--ink:${land().top.at(-1).ink}"><span></span></p></div>${slab(land().list)}</div></section>`;
     };
+    const fair = ({ prize: z, quiet, song: s }) => {
+      const t = shots(z), all = f.souls.map((p) => p.name).filter((x) => z.won.includes(x) || z.out.includes(x));
+      return `<section class="leaf prize" data-prize="${z.title}" style="--from:${t.from}ms;--gap:${t.gap}ms;--end:${t.end}ms"><div><p class="name"><span>Prijsschieten</span><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button></p>
+      <h3>${z.title}</h3><p class="ask">${z.ask}</p>
+      <ul class="booth" style="--cols:${all.length < 5 ? all.length : all.length < 9 ? 4 : 5}">${all.map((x) => `<li class="goal${z.won.includes(x) ? " wins" : ""}" data-name="${esc(x)}" style="--i:${z.out.indexOf(x)}"><i></i><b>${esc(x)}</b></li>`).join("")}</ul>
+      <div class="takes"><strong style="--len:${Math.max(5, ...z.won.map((x, i) => x.length + 2 * i))}">${z.won.map((x, i) => `<span>${i ? "& " : ""}${esc(x)}</span>`).join("")}</strong><p class="say">${z.say}</p>${z.you ? `<p class="you2">${z.you}</p>` : ""}
+      ${s ? `<p class="which">${z.what}</p><button type="button" class="beam" data-own="${s.id}"><span><b>${esc(s.t)}</b><small>${esc(s.a)}</small></span>${z.right ? `<em>${z.right}</em>` : ""}</button>` : ""}</div><i class="scope" aria-hidden="true"></i></div>${tune(quiet ? null : s)}</section>`;
+    };
     const age = ({ title, value, unit, list, quiet, song: s }) => {
       const { old, young } = ages(f, 600), vote = (x, at) => `<i class="ball ${at}" data-own="${x.id}"></i><span class="year ${at}">${tens(x.y)}</span><p class="vote ${at}"><b>${esc(x.t)}</b><small>${esc(x.a)}</small></p>`;
       return `<section class="leaf aged"><div><p class="name"><span>${title}</span><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button></p>
@@ -1116,7 +1184,7 @@ window.T2kYou = (() => {
     };
     const slab = (list, all, s) => `<div class="slab"><ul class="rows${all ? " all" : ""}"${all ? "" : ' tabindex="0"'}>${list.map(([x, r]) => `<li><button type="button" class="srow${x === s ? " on" : ""}" data-own="${x.id}"><span><b>${esc(x.t)}</b> <small>${esc(x.a)}</small></span>${r ? `<em>${r}</em>` : ""}</button></li>`).join("")}</ul></div>`;
     const leaf = ({ title, value, unit, text, list, all, sum, art, quiet, song: s }) => `<section class="leaf"${s || art ? ` data-cover="${(s || art).id}"` : ""}><div><p class="name"><span>${title}</span>${sum ? "" : `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`}</p>${big(value, unit)}${text ? `<p class="say">${text}</p>` : ""}${sum ? `<div class="slab"><ul class="rows sum" tabindex="0">${sum.map(([k, v]) => `<li><span>${k}</span><em>${v}</em></li>`).join("")}</ul></div><div class="end"><button type="button" class="do" data-share>${SHARE}Delen</button><button type="button" class="small" data-again>Opnieuw</button></div>${other.length ? `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">Jouw ${y}</button>`).join("")}</div>` : ""}` : ""}${list ? slab(list, all, s) : ""}</div>${tune(quiet ? null : s)}</section>`;
-    $("#extra").innerHTML = `<div class="story${on ? " dressed" : ""}" id="leaves" tabindex="0" aria-label="Wrapped, veeg omhoog voor de volgende pagina">${cover}${who && on ? loud : ""}${who ? calendar(f.year) : ""}${skipped ? skip : ""}${pair ? walled(acts, tune) : ""}${list.slice(acts.length).map((c) => (c.tried ? fallen(c) : c.missed ? missed(c) : c.aged ? age(c) : c.world ? globe() : leaf(c)).replace('class="leaf', `class="leaf t-${c.tone}`)).join("")}</div>${who ? `<div class="dotsv" aria-hidden="true">${"<i></i>".repeat(told.kinds.length)}</div>` : ""}${who ? `<i class="swipe goon" aria-hidden="true"></i><i class="fills" aria-hidden="true"><b></b></i>` : ""}${TRIAL && who ? `<b class="nr" aria-hidden="true"></b><div class="waits" role="group" aria-label="Autoplay van deze slide"><label><input type="checkbox">Autoplay</label><input type="range" min="0.5" max="15" step="0.5" aria-label="Autoplay in seconden"><b></b><button type="button" data-lock aria-label="Slide op slot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg></button></div>` : ""}${TRIAL && who ? `<div class="tempo" role="group" aria-label="Snelheid van de animaties"><button type="button" data-scale="page">Slide <b></b></button><button type="button" data-scale="all">Alles <b></b></button><input type="range" min="1" max="10" step="0.1" aria-label="Snelheid"></div><button type="button" class="reset replay" data-replay aria-label="Speel deze pagina opnieuw af" title="Speel deze pagina opnieuw af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" class="reset" data-again aria-label="Terug naar het begin" title="Terug naar het begin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 6.2M4 5.5V11h5.5"/></svg></button>` : ""}`;
+    $("#extra").innerHTML = `<div class="story${on ? " dressed" : ""}" id="leaves" tabindex="0" aria-label="Wrapped, veeg omhoog voor de volgende pagina">${cover}${who && on ? loud : ""}${who ? calendar(f.year) : ""}${skipped ? skip : ""}${pair ? walled(acts, tune) : ""}${list.slice(acts.length).map((c) => (c.tried ? fallen(c) : c.missed ? missed(c) : c.aged ? age(c) : c.world ? globe() : c.prize ? fair(c) : leaf(c)).replace('class="leaf', `class="leaf t-${c.tone}`)).join("")}</div>${who ? `<div class="dotsv" aria-hidden="true">${"<i></i>".repeat(told.kinds.length)}</div>` : ""}${who ? `<i class="swipe goon" aria-hidden="true"></i><i class="fills" aria-hidden="true"><b></b></i>` : ""}${TRIAL && who ? `<b class="nr" aria-hidden="true"></b><div class="waits" role="group" aria-label="Autoplay van deze slide"><label><input type="checkbox">Autoplay</label><input type="range" min="0.5" max="15" step="0.5" aria-label="Autoplay in seconden"><b></b><button type="button" data-lock aria-label="Slide op slot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg></button></div>` : ""}${TRIAL && who ? `<div class="tempo" role="group" aria-label="Snelheid van de animaties"><button type="button" data-scale="page">Slide <b></b></button><button type="button" data-scale="all">Alles <b></b></button><input type="range" min="1" max="10" step="0.1" aria-label="Snelheid"></div><button type="button" class="reset replay" data-replay aria-label="Speel deze pagina opnieuw af" title="Speel deze pagina opnieuw af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" class="reset" data-again aria-label="Terug naar het begin" title="Terug naar het begin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 6.2M4 5.5V11h5.5"/></svg></button>` : ""}`;
     if (TRIAL) $("#extra").insertAdjacentHTML("beforeend", `<button type="button" class="devs" role="switch" aria-label="Dev-modus" title="Dev-modus"><i></i></button>`);
     showDev();
     for (const el of document.querySelectorAll(".tempo, .waits")) el.addEventListener("pointerdown", (e) => e.stopPropagation());      // no swipe to another tab
@@ -1130,9 +1198,16 @@ window.T2kYou = (() => {
       if (l.matches(".intro")) place(l, END); else if (l.matches(".mosaic")) stage.classList.add("calm"); else if (l.matches(".made") && l.previousElementSibling.up) sifted(stage);
       else if (l.matches(".tried")) graphs(l, 1e6); else if (l.matches(".aged")) grows(l, 1e6); else if (l.matches(".world")) shine(l, "end");
     };      // as it ends, also while it slides in
+    // A page you left before it had shown everything starts all over when you come back; only what you saw to its end stands still from then on.
+    const played = (l) => (l.matches(".cover") ? performance.now() - since > 1000 : l.matches(".spin") ? stage.matches(".calls") : shown(l));
+    const rewind = (l) => {
+      l.classList.remove("calm", "pinned", "fires");
+      if (l.matches(".intro")) { intro = null; place(l, 0); } else if (l.matches(".tried, .aged")) { falling = null; (l.matches(".aged") ? grows : graphs)(l, 0); }
+    };
+    told.over = () => here !== null && (told.seen.has(here) || played(leaves[here]));
     const arrive = (i) => {
       if (here === i) return;
-      if (here !== null && performance.now() - since > 1000) { told.seen.add(here); calm(here); }
+      if (here !== null) { if (played(leaves[here])) { told.seen.add(here); calm(here); } else if (!told.seen.has(here)) rewind(leaves[here]); }
       const first = here === null, onward = !first && here < i;
       here = told.at = i; since = performance.now(); mark(); free = 0; rest(); auto = first || onward;
       document.body.classList.toggle("bare", i > 0 && i < leaves.length - 1);      // no tabs in between (glass.css)
@@ -1140,10 +1215,12 @@ window.T2kYou = (() => {
       const leaf = leaves[i], cal = leaf.matches(".intro");
       for (const l of leaves.slice(i, i + 3)) dress(l);         // this one and the two to come
       falling = null; if (leaf.matches(".tried, .aged")) falls(leaf);
+      if (leaf.matches(".prize")) leaf.classList.add("fires");
+      if (leaf.matches(".prize:not(.calm)")) shoot(leaf, told.cards.find((c) => c.prize && c.kind === told.kinds[i]).prize);
       if (leaf.matches(".world")) { if (lamp?.leaf !== leaf) shine(leaf); } else if (lamp && !lamp.done) { lamp.stop(); lamp = null; }
       intro = null; if (cal) roll(leaf);
       sifting = null; if (stage) listed(stage, false);
-      if (leaf.matches(".mosaic")) { sifted(stage, false); popUp(leaf).then(() => invite(leaf, stage, "Tik op een hoes voor het nummer")); }
+      if (leaf.matches(".mosaic")) { sifted(stage, false); (leaf.up && !told.seen.has(i) ? popAgain(leaf) : popUp(leaf)).then(() => invite(leaf, stage, "Tik op een hoes voor het nummer")); }
       else if (leaf.matches(".made")) { calm(i - 1); sift(leaf, stage).then(() => invite(leaf, stage)); }
       else if (leaf.matches(".chose, .spin")) { stage.nextElementSibling.classList.add("calm"); stage.classList.add("calm"); wheel(leaf, stage, leaf.matches(".spin") ? play : () => hear(acts[i - leaves.indexOf($(".mosaic"))].theirs, leaf)); }
       else if (cal && stage) covers();
@@ -1159,7 +1236,7 @@ window.T2kYou = (() => {
     const by = () => (auto && here > 0 && leaves[here + 1] ? Math.max(0, 1000 * waitOf(told.kinds?.[here])) : 0);
     const rest = () => { idle = 0; urge(false); if (from) fill(0); }, touched = () => { free = performance.now() + QUIET; rest(); };
     const shown = (l) => (l.matches(".cover") ? false : l.matches(".intro") ? Boolean(l.done) : l.matches(".mosaic") ? l.popped !== undefined && performance.now() > l.popped
-      : l.matches(".made") ? stage.matches(".asked") && Boolean(stage.querySelector(".wall").answer) : l.matches(".chose") ? Boolean(stage.wheel?.told) : l.matches(".spin") ? stage.matches(".calls:not(.listed)") : l.matches(".tried, .aged") ? Boolean(l.done) : l.matches(".world") ? Boolean(lamp?.done) : l.matches(".missed") ? performance.now() - since > missing(told.f.nearly.slice(0, BARS)).all / pace() : performance.now() - since > 1200 / pace());
+      : l.matches(".made") ? stage.matches(".asked") && Boolean(stage.querySelector(".wall").answer) : l.matches(".chose") ? Boolean(stage.wheel?.told) : l.matches(".spin") ? stage.matches(".calls:not(.listed)") : l.matches(".tried, .aged") ? Boolean(l.done) : l.matches(".world") ? Boolean(lamp?.done) : l.matches(".missed") ? performance.now() - since > missing(told.f.nearly.slice(0, BARS)).all / pace() : l.matches(".prize") ? performance.now() - since > 1000 * takes(here) : performance.now() - since > 1200 / pace());
     clearInterval(waiting);
     waiting = setInterval(() => {
       if (!leaves[0].isConnected) return clearInterval(waiting);
@@ -1168,7 +1245,7 @@ window.T2kYou = (() => {
       const ms = by(), now = performance.now();
       if (ms) {
         if (now < free) return;
-        if (!from) fill(ms); else if (now - from >= ms) { auto = false; rest(); settle(here + 1, { w: CALM }); }
+        if (!from) fill(ms); else if (now - from >= ms) { auto = false; rest(); drove = now; settle(here + 1, { w: CALM }); }
         return;
       }
       idle += 100;
@@ -1369,6 +1446,19 @@ window.T2kYou = (() => {
         g.save(); g.translate(x, cy); g.rotate(parseFloat(em.style.getPropertyValue("--tilt")) * Math.PI / 180);
         g.beginPath(); g.roundRect(-w / 2, -14, w, 28, 6); g.fillStyle = red; g.fill(); const c = getComputedStyle(em).color; g.strokeStyle = c; g.globalAlpha = .55; g.beginPath(); g.roundRect(-w / 2 + 2.5, -11.5, w - 5, 23, 4); g.stroke(); g.globalAlpha = 1; put(t, 0, 5, "center", c); g.restore();
       }); });
+    } else if (leaf.matches(".prize")) {                        // KEEP IN STEP with .booth in glass.css
+      const gap = (h) => parts.push([h, () => {}]), li = [...leaf.querySelectorAll(".goal")], cols = li.length < 5 ? li.length : li.length < 9 ? 4 : 5, w = (R - L) / cols, D = Math.min(58, w - 14), row = D + 34;
+      lines(text(".name span"), 22, 700, 28); lines(text("h3"), 42, 800, 46); gap(4); lines(text(".ask"), 18, 600, 24); gap(18);
+      parts.push([Math.ceil(li.length / cols) * row, (y) => li.forEach((x, i) => {
+        const r = Math.floor(i / cols), cx = W / 2 + (i % cols + .5 - Math.min(cols, li.length - r * cols) / 2) * w, top = y + Math.floor(i / cols) * row, won = x.matches(".wins");
+        if (won) for (const [q, col] of [[1, "#f4f4f2"], [.74, "#d9151b"], [.5, "#f4f4f2"], [.26, "#d9151b"]]) { g.fillStyle = col; g.beginPath(); g.arc(cx, top + D / 2, q * D / 2, 0, 7); g.fill(); }
+        else { g.fillStyle = "rgba(255, 255, 255, .5)"; g.beginPath(); g.ellipse(cx, top + D - 3, D / 2, 3, 0, 0, 7); g.fill(); }
+        font(13, won ? 800 : 500); g.globalAlpha = won ? 1 : .6; put(clip(text("b", x), w - 6), cx, top + D + 18, "center"); g.globalAlpha = 1;
+      })]);
+      gap(8); const names = [...leaf.querySelectorAll(".takes strong span")].map((x) => x.textContent), size = font(64, 800) && Math.min(64, ...names.map((x) => 64 * (R - L) / wide(x)));
+      for (const x of names) parts.push([size * 1.1, (y) => { font(size, 800); put(x, L - 2, y + size * .9); }]);
+      gap(6); lines(text(".say"), 20, 700, 26); const s = leaf.querySelector(".beam");
+      if (s) { gap(20); lines(text(".which"), 14, 700, 20); lines(text("b", s), 19, 700, 24); lines(text("small", s), 15, 400, 20); }
     } else lines(text(".name span"), 24, 700, 29);
     if (text(".fit")) {
       const value = text(".fit"), unit = text("h2 small");
@@ -1377,7 +1467,7 @@ window.T2kYou = (() => {
       const vw = wide(value), uw = unit && font(24, 700) && wide(unit), beside = !unit || vw + 12 + uw <= R - L;
       parts.push([size * 1.12 + (beside ? 4 : 34), (y) => { font(size, 800); put(value, L - size * .04, y + size * .93); if (unit) { font(24, 700); beside ? put(unit, L + vw + 12, y + size * .93) : put(unit, L, y + size * 1.12 + 24); } }]);
     }
-    if (text(".say") && !leaf.matches(".tried")) lines(text(".say"), 19, 600, 25);
+    if (text(".say") && !leaf.matches(".tried, .prize")) lines(text(".say"), 19, 600, 25);
     const all = [...leaf.querySelectorAll(".rows li")], rows = leaf.querySelector(".sum") ? all : all.slice(0, 5), rest = all.length - rows.length, ROW = 42;
     if (rows.length) parts.push([16 + rows.length * ROW + 4 + (rest ? 28 : 0), (y) => {
       y += 16; glass(L - 6, y, R - L + 12, rows.length * ROW + 4 + (rest ? 28 : 0), 22);
@@ -1434,6 +1524,9 @@ window.T2kYou = (() => {
   const ended = (r, way) => (way > 0 ? r.scrollTop + r.clientHeight >= r.scrollHeight - 2 : r.scrollTop <= 1);
   const leafAt = (i) => document.querySelectorAll(".leaf")[i];
   const joined = (i, j) => Boolean(leafAt(i)?.closest(".pair") && leafAt(j)?.closest(".pair"));      // on the same stage
+  // You swipe just after the page went on by itself: that was meant for the page before, so once it stays where it is.
+  const LATE = 1500; let drove = -1e4;                          // ms; when it went on by itself
+  const slips = (way, at = performance.now()) => { const yes = way > 0 && at - drove < LATE; if (way) drove = -1e4; return yes; };
   let sliding = 0, aim = null, pushed = 0, held = false, waiting = 0, bent = null;      // the animation that's running, the page it goes to, its speed, a finger is down, the clock of urge(), what gives along: { el, px }
   function halt() { cancelAnimationFrame(sliding); sliding = 0; }
   function bend(el, px) {
@@ -1472,11 +1565,12 @@ window.T2kYou = (() => {
   }
   const turn = (way) => { if (leafAt(told.at + way)) settle(told.at + way); };
   function turnByTouch(box) {
-    let r = null, x = 0, y = 0, from = 0, home = 0, start = 0, d = 0, done = true, leaning = false, trail = [];      // r: the list your finger is on; home: the page it's about, start: how far that was; trail: where your finger was
+    let r = null, x = 0, y = 0, from = 0, home = 0, start = 0, d = 0, down = 0, done = true, leaning = false, trail = [];      // r: the list your finger is on; home: the page it's about, start: how far that was; trail: where your finger was
     const back = () => { if (leaning) { leaning = false; settle(home, { v: 0 }); } };
     box.addEventListener("touchstart", (e) => {
       held = true;
       if (e.touches.length > 1) { done = true; return back(); }
+      down = performance.now();
       ({ clientX: x, clientY: y } = e.touches[0]);
       r = e.target.closest(".rows.long"); from = r?.scrollTop; done = false; leaning = Boolean(sliding); home = sliding ? aim : told.at; trail = [[e.timeStamp, y]];
       if (sliding) { halt(); start = d = box.scrollTop - leafAt(home).offsetTop; r = null; } else start = d = 0;      // caught while it moves
@@ -1504,6 +1598,7 @@ window.T2kYou = (() => {
       const recent = trail.filter(([t]) => e.timeStamp - t < 90), [a, b] = [recent[0], recent.at(-1)], v = recent.length > 1 && b[0] > a[0] ? (a[1] - b[1]) / (b[0] - a[0]) : 0, H = box.clientHeight;
       if (d === start && !v) return settle(home, { v: 0 });     // only a touch
       const way = Math.abs(v) > FLICK ? (Math.sign(v) === Math.sign(d) || Math.abs(d) < FAR * H ? Math.sign(v) : 0) : Math.abs(d) > FAR * H ? Math.sign(d) : 0;
+      if (slips(way || Math.sign(d - start), down)) return settle(home, { v: 0 });      // (also when it only got as far as the page that was coming)
       settle(leafAt(home + way) ? home + way : home, { v });
     }, { passive: true });
     box.addEventListener("touchcancel", () => { held = false; done = true; back(); }, { passive: true });
@@ -1522,7 +1617,7 @@ window.T2kYou = (() => {
       const n = e.deltaY * (e.deltaMode ? 40 : 1);              // some browsers count in lines
       sum = Math.sign(sum) === way ? sum + n : n;
       clearTimeout(rest);
-      if (Math.abs(sum) >= 180 && leafAt(told.at + way)) { sum = 0; at = e.timeStamp; return turn(way); }
+      if (Math.abs(sum) >= 180 && leafAt(told.at + way)) { sum = 0; at = e.timeStamp; return slips(way) ? settle(sliding && aim !== null ? aim : told.at) : turn(way); }
       settle(told.at, { off: Math.max(-90, Math.min(90, sum * .5)), w: .02 });
       rest = setTimeout(() => { sum = 0; if (box.isConnected) settle(told.at); }, 400);
     }, { passive: false });
@@ -1534,7 +1629,7 @@ window.T2kYou = (() => {
       const to = e.key === "Home" ? 0 : e.key === "End" ? document.querySelectorAll(".leaf").length - 1 : way ? (sliding ? aim : told.at) + way : null;      // also while it still moves
       if (to === null) return;
       e.preventDefault();
-      if (!(sliding && e.repeat) && leafAt(to)) settle(to);
+      if (!(sliding && e.repeat) && leafAt(to) && !slips(way || 0)) settle(to);
     });
   }
 
@@ -1601,6 +1696,6 @@ window.T2kYou = (() => {
     cut.at = null; $(".votes .ten").scrollTop = at.list;
     return at.page;
   }
-  function hide() { asked = ""; reelAt = null; document.body.classList.remove("bare"); if (view === "story") told.seen?.add(told.at); intro = null; clearInterval(waiting); halt(); T2kEmbed.stop(); seen?.disconnect(); seen = null; view = null; $("#extra").innerHTML = ""; }
+  function hide() { asked = ""; reelAt = null; document.body.classList.remove("bare"); if (view === "story" && told.over?.()) told.seen.add(told.at); intro = null; clearInterval(waiting); halt(); T2kEmbed.stop(); seen?.disconnect(); seen = null; view = null; $("#extra").innerHTML = ""; }
   return { show, hide, lines, redraw: () => view && draw() };
 })();

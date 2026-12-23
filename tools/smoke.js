@@ -169,7 +169,7 @@ const JOBS = {
       for (const year of years) {
         window.again?.(); if (year !== null) { click(`.cover [data-wrapped="${year}"]`); await wait(30); }
         let box = $("#leaves"), leaves = $$(".leaf"); const who = `voter ${i + 1}${year ? " " + year : ""}`;
-        ok(`${who}: enough pages`, leaves.length > 2); ok(`${who}: dots for all of them`, $$(".dotsv i").length === leaves.length);
+        ok(`${who}: enough pages`, leaves.length > 2); { const t = $$(".leaf [data-tune]").map((el) => el.dataset.tune); ok(`${who}: no song plays twice`, new Set(t).size === t.length, t.join()); } ok(`${who}: dots for all of them`, $$(".dotsv i").length === leaves.length);
         for (let n = 0; n < leaves.length; n++) {
           let leaf = leaves[n];
           if (n) key(box, "ArrowDown");
@@ -179,6 +179,11 @@ const JOBS = {
           let stage = leaf.closest(".pair") && $(".stage");
           await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".mosaic") ? $(".wall button") : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged") ? leaf.done : true));
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
+          if (leaf.matches(".prize")) {
+            const names = $$(".goal", leaf).map((el) => el.dataset.name), wins = $$(".goal.wins", leaf).map((el) => el.dataset.name), out = $$(".goal:not(.wins)", leaf).map((el) => Number(el.style.getPropertyValue("--i"))).sort((a, b) => a - b);
+            ok(`${where}: ${leaf.dataset.prize}: everybody once, and all but the winner shot`, names.length === new Set(names).size && wins.length === (leaf.dataset.prize === "Beste muzikale paar" ? 2 : 1) && out.every((x, k) => x === k), () => `${wins.length} of ${names.length}, ${out}`);
+            same(`${where}: the name below is who's left`, $$(".takes strong span", leaf).map((el) => el.textContent.replace(/^& /, "")).sort(), [...wins].sort());
+          }
           if (leaf.matches(".aged")) {
             const box = $(".ages", leaf), rows = $(".rows", leaf), on = () => $$('.tens [aria-pressed="true"]', box).map((b) => b.dataset.ten).join(), was = on(), other = $$(".tens button:not(:disabled)", box).find((b) => b.dataset.ten !== was), ten = (li) => String(Math.floor($("em", li).textContent / 10) * 10);
             const under = [...$$(".tens button:not(:disabled)", box), $("li.mine button", rows)].filter(Boolean).filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
@@ -288,6 +293,36 @@ const JOBS = {
     key($("#leaves"), "Home"); await wait(900); const page = $("#page"); page.setPointerCapture = () => {};
     for (const [t, x] of [["pointerdown", 350], ["pointermove", 300], ["pointermove", 150], ["pointerup", 100]]) { $(".cover").dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 5, isPrimary: true, clientX: x, clientY: 500 })); await wait(20); }
     await until("a swipe sideways: the Top 2000", () => q("list") === "t2k" && rows().length);
+  },
+
+  // ---------------------------------------------------------------- a swipe just after the page went on by itself, and pages you left before they were done
+  async again() {
+    localStorage.setItem("t2k-tempo", "8"); localStorage.setItem("t2k-waits", JSON.stringify({ kalender: .5 }));
+    await ready(); await tab("story"); click(".cover [data-me]"); await wait(300);
+    const box = $("#leaves"), leaves = $$(".leaf"), at = () => { const y = box.scrollTop, H = box.clientHeight; return Math.round(y / H); }, still = async () => { for (let y = -1; y !== box.scrollTop || box.style.scrollSnapType; await wait(60)) y = box.scrollTop; await wait(120); };
+    const swipe = async (way) => {
+      const touch = (t, y) => { const f = new Touch({ identifier: 1, target: box, clientX: 200, clientY: y }), up = t === "touchend"; box.dispatchEvent(new TouchEvent(t, { bubbles: true, cancelable: true, touches: up ? [] : [f], targetTouches: up ? [] : [f], changedTouches: [f] })); };
+      touch("touchstart", 500); for (let i = 1; i <= 6; i++) { await wait(16); touch("touchmove", 500 - way * 50 * i); } touch("touchend", 500 - way * 300); await still();
+    };
+    const goTo = async (i) => { box.scrollTop = leaves[i].offsetTop; await until(`page ${i}`, () => $$(".dotsv i")[i].matches(".on") && at() === i); await wait(150); };
+    const cal = leaves.findIndex((l) => l.matches(".intro")), off = () => localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["mozaïek", "Koploper", "Achterblijver", "Oudste ziel", "Muzikale leeftijd", "niet gehaald", "wereldkaart", "Trouw", "Jongste ziel"].map((k) => [k, -5]))));
+    // by itself from the calendar to the covers; a swipe in that same moment doesn't go on to the next, a second one does
+    box.scrollTop = 0; await wait(200); for (let i = 1; i <= cal; i++) { key(box, "ArrowDown"); await still(); }
+    off(); localStorage.setItem("t2k-waits", JSON.stringify({ ...JSON.parse(localStorage["t2k-waits"]), kalender: .5 }));
+    await until("the calendar goes on by itself", () => box.scrollTop > leaves[cal].offsetTop + 200, 15000);
+    await swipe(1); same("a swipe just after it: once it stays", at(), cal + 1);
+    await swipe(1); same("and the next one turns the page", at(), cal + 2);
+    await swipe(-1); same("back always works", at(), cal + 1);
+    // the covers: left before they were all there, so they start again
+    const mosaic = leaves[cal + 1]; ok("the covers start again", !mosaic.matches(".calm") || $(".wall").style.visibility === "hidden"); await until("and pop up once more", () => mosaic.popped && performance.now() > mosaic.popped && $$(".wall button").length && $$(".head .on").length === 2, 15000);
+    await swipe(1); await swipe(-1); ok("seen to the end: they stand still", mosaic.matches(".calm") && $$(".wall button").length);
+    // a page of its own: the booth, your age, the world
+    for (const [name, until2] of [[".prize", (l) => Number(getComputedStyle($(".takes", l)).opacity) === 1], [".aged", (l) => l.done], [".world", (l) => l.matches(".pinned")]]) {
+      const i = leaves.findIndex((l) => l.matches(name)), l = leaves[i];
+      await goTo(i); await goTo(i + 1); ok(`${name}: left too soon, so not at its end`, !l.matches(".calm") && !until2(l));
+      await goTo(i); ok(`${name}: starts again`, !l.matches(".calm") && !until2(l)); await until(`${name}: to its end`, () => until2(l), 20000); await wait(2600);
+      await goTo(i + 1); await goTo(i); ok(`${name}: and then stands still`, l.matches(".calm") && until2(l));
+    }
   },
 
   // ---------------------------------------------------------------- how fast: the middle one of a few times, in ms

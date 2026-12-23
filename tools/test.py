@@ -27,6 +27,7 @@ JOBS = {
     "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),
     "hands": ("hands", {}, "phone", {"link": True}),
+    "again": ("again", {}, "phone", {"link": True}),
     "landing": ("landing", {}, "phone", {"link": True}),
     "offline": ("offline", {}, "phone", {"host": "127.0.0.1", "alone": True}),
 }
