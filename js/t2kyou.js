@@ -294,7 +294,7 @@ window.T2kYou = (() => {
     (f, fresh) => {
       if (!f.age) return null;
       const d = f.fav[0], far = (s) => Math.abs(s.y - f.age);
-      return { aged: aged(f), title: "Muzikale leeftijd", value: String(f.year - f.age), text: `De gemiddelde leeftijd van je stemmen. De jaren '${String(d).slice(2)} zijn je favoriet met ${telt(f.fav[1], "stem", "stemmen")}.`,
+      return { aged: aged(f), kind: "Muzikale leeftijd", title: "Je muzikale leeftijd is...", value: String(f.year - f.age), unit: "jaar!", text: `De ${tens(d)}s zijn je favoriet`,
         list: (aged(f) ? [...f.dated] : f.dated.filter((s) => tenOf(s.y) === d)).sort((a, b) => (aged(f) ? b.y - a.y : a.y - b.y) || f.rank(a) - f.rank(b)).map((s) => [s, s.y]), song: fresh([...f.dated].sort((a, b) => far(a) - far(b) || f.rank(a) - f.rank(b))) };
     },
     (f, fresh) => f.years.length > 2 && f.loyal.length > 0 && { title: "Trouw", value: num(f.loyal.length), text: `${f.loyal.length === 1 ? "nummer" : "nummers"} waar je elk jaar weer op stemt!`, list: ranked(f, f.loyal).map(at(f)), song: fresh(f.loyal, true) },
@@ -391,14 +391,14 @@ window.T2kYou = (() => {
     return { old, young, X, y, q, dots, decades, decade: f.fav[0] };
   }
   const bandOf = (g, d) => [tenOf(g.young.y) === d ? -4 : g.y(d + 9) - 9, tenOf(g.old.y) === d ? g.y(g.old.y) + 14 + 2 * BALL + 4 : g.y(d) + 9];      // a decade on the line: [top, bottom], with the cover if that's one of it
-  const said = (f, d) => { const n = f.dated.filter((s) => tenOf(s.y) === d).length; return d === f.fav[0] ? `De jaren ${tens(d)} zijn je favoriet met ${telt(n, "stem", "stemmen")}.` : `Uit de jaren ${tens(d)} ${n === 1 ? "komt" : "komen"} ${telt(n, "stem", "stemmen")}.`; };
+  const said = (f, d) => (d === f.fav[0] ? `De <b>${tens(d)}s</b> zijn je favoriet` : `Dit koos je uit de <b>${tens(d)}s</b>`);
   const light = (box, y0, y1, r) => { for (const el of box.querySelectorAll("mask rect, .glow")) for (const [key, v] of Object.entries({ x: box.g.X - 32, y: y0, width: 64, height: Math.max(12, y1 - y0), rx: r })) el.setAttribute(key, v.toFixed(1)); };
   function marked(box, d) {                                     // everything that's of decade d
     box.now = d;
     for (const b of box.querySelectorAll(".tens button")) b.setAttribute("aria-pressed", Number(b.dataset.ten) === d);
     box.querySelectorAll(".lit circle").forEach((c, i) => c.classList.toggle("mine", tenOf(box.g.dots[i].s.y) === d));
     for (const li of box.querySelectorAll(".rows li")) li.classList.toggle("mine", tenOf(Number(li.querySelector("em").textContent)) === d);
-    box.querySelector(".best .say").textContent = said(told.f, d);
+    box.querySelector(".best .say").innerHTML = said(told.f, d);
   }
   function pickTen(box, d, scroll) {                             // another decade: the light goes there, and the list too unless it's the list you're moving
     if (!box.g || box.now === d) { if (!scroll) return; } else {
@@ -453,7 +453,7 @@ window.T2kYou = (() => {
     const t = part(ms, AGE.lamp, AGE.still), a = g.q(f.age), to = (v) => (v === "at" ? a : v === "over" ? Math.max(0, a - .07) : v), k = Math.max(1, SWEEP.findIndex(([x]) => t <= x)), [t0, v0] = SWEEP[k - 1], [t1, v1] = SWEEP[k];
     const at = mid(g.y(g.old.y), g.y(g.young.y), mid(to(v0), to(v1), soft((t - t0) / (t1 - t0)))), wide = soft(part(ms, AGE.best, AGE.best + 600)), [b0, b1] = bandOf(g, box.now), on = part(ms, AGE.lamp - 250, AGE.lamp + 150);
     if (fresh || !leaf.done) { box.band = [mid(at - 32, b0, wide), mid(at + 32, b1, wide)]; light(box, ...box.band, mid(32, 16, wide)); }
-    el(".glow").style.opacity = on; el(".lit").style.opacity = on; el(".dim").style.opacity = 1 - .68 * on; box.classList.toggle("decade", ms >= AGE.best); box.classList.toggle("open", ms >= AGE.list);
+    el(".glow").style.opacity = on; el(".lit").style.opacity = on; el(".dim").style.opacity = 1 - .68 * on; box.classList.toggle("decade", ms >= AGE.best); box.classList.toggle("choice", ms >= AGE.list);
     const mark = pop(AGE.still - 60); el(".mean").style.opacity = Math.min(1, mark); el(".mean").style.scale = `${mark.toFixed(3)} 1`;
     const tell = soft(part(ms, AGE.still - 100, AGE.still + 450)), list = soft(part(ms, AGE.list, AGE.list + 700)), rise = soft(part(ms, AGE.best, AGE.list)), first = el(".first"), best = el(".best");
     tells.style.translate = `0 ${mid(box.from, box.to, rise).toFixed(1)}px`; first.style.opacity = tell; first.style.scale = mid(.8, 1, tell); best.style.opacity = list; best.style.visibility = list ? "" : "hidden"; best.style.translate = `0 ${((1 - list) * 14).toFixed(1)}px`;
@@ -1109,10 +1109,10 @@ window.T2kYou = (() => {
     const globe = () => {
       return `<section class="leaf world"><canvas aria-hidden="true"></canvas><aside class="spot" aria-live="polite"></aside><div><p class="name"><span>Welk land is jouw favoriet?</span></p><div class="home" aria-live="polite"><strong></strong><p style="--ink:${land().top.at(-1).ink}"><span></span></p></div>${slab(land().list)}</div></section>`;
     };
-    const age = ({ title, value, text, list, quiet, song: s }) => {
-      const { old, young } = ages(f, 600), [one, two] = text.split(/(?<=\.) /), vote = (x, at) => `<i class="ball ${at}" data-own="${x.id}"></i><span class="year ${at}">${tens(x.y)}</span><p class="vote ${at}"><b>${esc(x.t)}</b><small>${esc(x.a)}</small></p>`;
+    const age = ({ title, value, unit, list, quiet, song: s }) => {
+      const { old, young } = ages(f, 600), vote = (x, at) => `<i class="ball ${at}" data-own="${x.id}"></i><span class="year ${at}">${tens(x.y)}</span><p class="vote ${at}"><b>${esc(x.t)}</b><small>${esc(x.a)}</small></p>`;
       return `<section class="leaf aged"><div><p class="name"><span>${title}</span><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button></p>
-      <div class="ages"><svg aria-hidden="true"></svg><div class="tens"></div>${vote(young, "young")}${vote(old, "old")}<div class="tells"><div class="first"><small>${f.age}</small><h2>${value}</h2><p class="say">${one}</p></div><div class="best"><p class="say">${two}</p>${slab(list)}</div></div></div></div>${tune(quiet ? null : s)}</section>`;
+      <div class="ages"><svg aria-hidden="true"></svg><div class="tens"></div>${vote(young, "young")}${vote(old, "old")}<div class="tells"><div class="first"><small>${f.age}</small><h2>${value} <small>${unit}</small></h2></div><div class="best"><p class="say">${said(f, f.fav[0])}</p>${slab(list)}</div></div></div></div>${tune(quiet ? null : s)}</section>`;
     };
     const slab = (list, all, s) => `<div class="slab"><ul class="rows${all ? " all" : ""}"${all ? "" : ' tabindex="0"'}>${list.map(([x, r]) => `<li><button type="button" class="srow${x === s ? " on" : ""}" data-own="${x.id}"><span><b>${esc(x.t)}</b> <small>${esc(x.a)}</small></span>${r ? `<em>${r}</em>` : ""}</button></li>`).join("")}</ul></div>`;
     const leaf = ({ title, value, unit, text, list, all, sum, art, quiet, song: s }) => `<section class="leaf"${s || art ? ` data-cover="${(s || art).id}"` : ""}><div><p class="name"><span>${title}</span>${sum ? "" : `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`}</p>${big(value, unit)}${text ? `<p class="say">${text}</p>` : ""}${sum ? `<div class="slab"><ul class="rows sum" tabindex="0">${sum.map(([k, v]) => `<li><span>${k}</span><em>${v}</em></li>`).join("")}</ul></div><div class="end"><button type="button" class="do" data-share>${SHARE}Delen</button><button type="button" class="small" data-again>Opnieuw</button></div>${other.length ? `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">Jouw ${y}</button>`).join("")}</div>` : ""}` : ""}${list ? slab(list, all, s) : ""}</div>${tune(quiet ? null : s)}</section>`;
@@ -1319,9 +1319,10 @@ window.T2kYou = (() => {
       g.restore();
       for (const [q, y] of [["young", top + BALL], ["old", top + h - BALL]]) { font(16, 700); put(clip(text(`.vote.${q} b`), R - C), C, y - 1); font(14, 500); put(clip(text(`.vote.${q} small`), R - C), C, y + 17); }
       const all = [...leaf.querySelectorAll(".rows li.mine")], rows = all.slice(0, 5), rest = all.length - rows.length;
-      font(17, 600); const [one, two] = [...leaf.querySelectorAll(".say")].map((p) => wrap(p.textContent, R - C)), tall = 20 + 92 + one.length * 22 + 18 + two.length * 22 + 10 + rows.length * ROW + (rest ? 28 : 0);
+      const tall = 20 + 92 + 18 + 30 + 10 + rows.length * ROW + (rest ? 28 : 0);
       let y = top + Math.max(66, Math.min(h - 66 - tall, d.y(told.f.age) - 70));
-      font(17, 700); put(text(".first small"), C, y + 14); font(96, 800); put(text(".first h2"), C - 4, y + 96, "left", red); y += 112; font(17, 600); one.forEach((l) => put(l, C, (y += 22) - 5)); y += 18; two.forEach((l) => put(l, C, (y += 22) - 5)); y += 10;
+      font(17, 700); put(text(".first small"), C, y + 14); const [n, u] = text(".first h2").split(" "); font(96, 800); put(n, C - 4, y + 96, "left", red); const nw = wide(n); font(40, 800); put(u, C + nw + 6, y + 96, "left", red); y += 130;
+      let x = C; for (const part of leaf.querySelector(".best .say").childNodes) { const hot = part.nodeName === "B"; hot ? font(24, 800) : font(17, 600); put(part.textContent, x, y + 22, "left", hot ? red : "#fff"); x += wide(part.textContent); } y += 40;
       glass(C - 6, y, R - C + 12, rows.length * ROW + (rest ? 28 : 0), 20);
       rows.forEach((li, i) => { const base = y + i * ROW + 25; if (i) { g.fillStyle = "rgba(255, 255, 255, .2)"; g.fillRect(C + 6, y + i * ROW, R - C - 12, .8); } font(15, 700); const yr = text("em", li), rw = wide(yr); put(yr, R - 6, base, "right"); put(clip(text("b", li), R - C - 24 - rw), C + 6, base); });
       if (rest) { font(14, 400); put(`en nog ${num(rest)}`, C + 6, y + rows.length * ROW + 18); }

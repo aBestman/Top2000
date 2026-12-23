@@ -181,6 +181,8 @@ const JOBS = {
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
           if (leaf.matches(".aged")) {
             const box = $(".ages", leaf), rows = $(".rows", leaf), on = () => $$('.tens [aria-pressed="true"]', box).map((b) => b.dataset.ten).join(), was = on(), other = $$(".tens button:not(:disabled)", box).find((b) => b.dataset.ten !== was), ten = (li) => String(Math.floor($("em", li).textContent / 10) * 10);
+            const under = [...$$(".tens button:not(:disabled)", box), $("li.mine button", rows)].filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
+            ok(`${where}: nothing lies on top of the decades and the list`, !under.length, () => under.map((el) => el.textContent).join(", "));
             ok(`${where}: the list is at your decade`, $$("li.mine", rows).length && $$("li.mine", rows).every((li) => ten(li) === was), was);
             if (other) {
               click(other); await wait(700); const li = $("li.mine", rows), y = li.offsetTop - rows.scrollTop;
