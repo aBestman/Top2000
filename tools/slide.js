@@ -1,5 +1,5 @@
 // Quick look at one page of Wrapped while building (localhost only). Open ?list=you on phone size, then:
-//   await (await import("./tools/slide.js")).go(3)          3: the page after the covers (0: the names, 1: the calendar)
+//   await (await import("./tools/slide.js")).go(4)          4: the page after the covers (0: the names, 1: the sound, 2: the calendar)
 // Nothing is sent to Spotify but questions, no sound, and what's kept on the device isn't touched. Returns the page and any errors.
 // The complete check, by itself: tools/test.py.
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -25,7 +25,7 @@ export async function go(n, { tempo = 10, rest = 1500 } = {}) {
   const box = document.querySelector("#leaves");
   box.scrollTop = document.querySelectorAll(".leaf")[n].offsetTop;
   await wait(500);
-  if (document.querySelector(".stage") && n >= 2) for (let i = 0; i < 150 && (!document.querySelector(".wall button") || document.querySelector(".wall.busy")); i++) await wait(100);
+  if (document.querySelector(".stage") && n >= 3) for (let i = 0; i < 150 && (!document.querySelector(".wall button") || document.querySelector(".wall.busy")); i++) await wait(100);
   await wait(rest);
   return { page: document.querySelector(".leaf.in")?.className, errors };
 }

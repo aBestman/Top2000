@@ -186,7 +186,7 @@ const JOBS = {
           else if (div && !stage) ok(`${where}: it all fits`, div.scrollHeight <= div.clientHeight + 4 && div.scrollWidth <= div.clientWidth + 26, () => `${div.scrollWidth} × ${div.scrollHeight} in ${div.clientWidth} × ${div.clientHeight}`);
           const out = $$("h2, h3, p, b, strong, small, em, button", seen).filter((el) => !el.closest(".lists, .disc, .graph, .strip, .rows, [hidden]") && getComputedStyle(el).visibility !== "hidden").filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); });
           ok(`${where}: nothing sticks out`, !out.length, () => out.map((el) => `${el.tagName}.${el.className} "${el.textContent.slice(0, 30)}"`).join(", "));
-          if (!leaf.matches(".skip")) ok(`${where}: has a number (ORDER in js/t2kyou.js)`, /^\d+$/.test($(".nr").textContent), $(".nr").textContent);
+          if (!leaf.matches(".skip")) ok(`${where}: has a number (ORDER in js/t2kyou.js)`, /^\d+b?$/.test($(".nr").textContent), $(".nr").textContent);
           if (shots) await ask({ shot: `${i + 1}-${year || "now"}-${String(n).padStart(2, "0")}` });
           const b = $$(".share, [data-share]", seen).find((x) => !x.hidden && getComputedStyle(x).visibility !== "hidden");
           if (share && b) {
@@ -222,6 +222,23 @@ const JOBS = {
     ok("the speeds can be copied", $("[data-speeds]"));
   },
 
+  // ---------------------------------------------------------------- the first page in all its versions, the page about the sound, and the five countries
+  async landing() {
+    await ready(); await tab("story"); const me = () => localStorage["t2k-me"], names = $$(".cover [data-me]").map((b) => b.dataset.me);
+    const pick = async (what, el, to, i) => { el.scrollTo({ ...to, behavior: "smooth" }); await until(`${what}: stops at a name, and that's you`, () => me() === names[i], 5000); await wait(300); ok(`${what}: it's still in the middle`, $(".reel .at [data-me]")?.dataset.me === names[i]); };
+    ok("nobody yet", !me() && $(".drum .at.none")); await pick("the wheel", $(".drum"), { top: 3 * $(".drum li").offsetHeight }, 2);
+    await pick("the wheel once more", $(".drum"), { top: 4 * $(".drum li").offsetHeight }, 4);
+    click("[data-way=plaat]"); await wait(200); await pick("the record", $(".plate"), { left: 110 }, 1);
+    for (const way of ["biljet", "knoppen", "plaat", "rad"]) { click(`[data-way=${way}]`); await wait(100); click($$(".cover [data-me]")[0]); await until(`${way}: a tap on a name`, () => me() === names[0]); await wait(900); }
+    ok("and the wheel turned to it", $(".drum .at [data-me]")?.dataset.me === names[0]);
+    click(".edition [data-wrapped]:not(.on)"); await wait(200); ok("another year", $(".edition summary").textContent !== $$(".edition [data-wrapped]")[0].textContent);
+    const box = $("#leaves"), seen = new Set();
+    key(box, "ArrowDown"); await until("then the sound", () => $(".leaf.loud.in")); await until("which goes on by itself", () => $(".leaf.intro.in"), 12000);
+    key($("#leaves"), "End"); await until("the last page", () => $(".leaf.in .sum")); await wait(300); key($("#leaves"), "ArrowUp");      // the map comes just before it
+    await until("five countries, then the songs of the first", () => { const b = $(".spot.on .medal"); if (b) seen.add(b.textContent); return $(".leaf.world.pinned"); }, 25000);
+    same("counted down", [...seen].join(), "5,4,3,2"); ok("its list", $$(".world .rows li").length > 0);
+  },
+
   // ---------------------------------------------------------------- turning the pages by hand: finger, wheel, dots, sideways
   async hands() {
     localStorage.setItem("t2k-tempo", "10"); localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["kalender", "mozaïek", "lijst gehaald", "land stijgt", "jij stijgt", "land nieuw", "jij nieuw", "land daalt", "jij daalt"].map((k) => [k, -5]))));
@@ -248,7 +265,7 @@ const JOBS = {
     const s = $(".tempo input"); s.value = 6; s.dispatchEvent(new Event("input", { bubbles: true })); ok("the speed slider", Object.keys(JSON.parse(localStorage["t2k-tempos"])).length === 1);
     click("[data-lock]"); ok("a page on its lock", $(".waits.shut") && $(".waits [type=range]").disabled); click("[data-lock]"); ok("and open again", !$(".waits.shut"));
     // the covers under your finger
-    $$("[data-again]").at(-1).click(); await wait(300); key(box.isConnected ? box : $("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown");
+    $$("[data-again]").at(-1).click(); await wait(300); key(box.isConnected ? box : $("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown");
     const wall = await until("the covers", () => $(".wall button") && $(".mosaic").popped && $(".wall"), 20000); await wait(1200);
     const b = $$("button", wall)[3], c = b.getBoundingClientRect(), o = { bubbles: true, pointerType: "touch", pointerId: 4, clientX: c.x + c.width / 2, clientY: c.y + c.height / 2 };
     b.dispatchEvent(new PointerEvent("pointerdown", o)); ok("a cover tells its song", $(".which b")?.textContent && b.matches(".at")); b.dispatchEvent(new PointerEvent("pointerup", o));

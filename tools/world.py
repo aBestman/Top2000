@@ -7,10 +7,11 @@
 #   w, h    its size
 #   arcs    pieces of coast and border: "x,y,dx,dy,dx,dy..."; coast / inland: which of them are what (the edge of the map is in neither)
 #   land    per country its rings, each a list of arcs (~n: arc n backwards), and at = [x, y, half width, half height] of its biggest part
-#   rows    every STEP units down: [from, to, from, to...] where there's land, for the styles with dots and stripes
-import json, math, pathlib, sys
+#   low     the same map in a few straight lines: arcs with the same numbers ("" where one has gone), and per country its rings that are left
+import heapq, json, math, pathlib, sys
 
-W, TOL, TINY, STEP = 4000, .4, 5, 20
+W, TOL, TINY = 4000, .4, 5
+COARSE, LEAST, MOST = .16, 5, 30     # the straight one: a corner goes when it is smaller than this part of the country it belongs to, within these units
 topo = json.load(open(sys.argv[1], encoding="utf-8"))
 iso = {n: a2 for a2, a3, n, _ in json.load(open(sys.argv[2], encoding="utf-8"))}
 
@@ -79,18 +80,64 @@ for g in topo["objects"]["countries"]["geometries"]:
 order = {old: new for new, old in enumerate(sorted(used))}
 for c in land.values(): c["rings"] = [[order[i] if i >= 0 else ~order[~i] for i in r] for r in c["rings"]]
 H = max(y for i in used for _, y in lines[i]) + 20
-rows = []
-outer = [seg for i, n in used.items() if n == 1 for seg in zip(lines[i], lines[i][1:])]
-for y in range(STEP // 2, H, STEP):
-    x = sorted(a[0] + (y + .5 - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) for a, b in outer if (a[1] < y + .5) != (b[1] < y + .5))
-    rows.append([round(v) for v in x])
+
+
+# The straight one. The smallest corner goes first (Visvalingam), but never one with another point inside it: so no two lines ever cross.
+# Neighbours share their arcs, so they keep fitting. Small islands go, unless they're all there is of a country.
+def straight():
+    line = {order[i]: lines[i] for i in used}; rings = {}
+    own = lambda r: [p for i in r for p in (line[i] if i >= 0 else line[~i][::-1])[:-1]]
+    for c, x in land.items():
+        size = [area(own(r)) for r in x["rings"]]; top = max(size)
+        rings[c] = [(r, a) for r, a in zip(x["rings"], size) if a == top or a > max(110, top * .004)]
+    limit, inside = {}, {}
+    for c, l in rings.items():
+        for n, (r, a) in enumerate(l):
+            for i in r:
+                i = i if i >= 0 else ~i; inside.setdefault(i, []).append((c, n))
+                limit[i] = min(limit.get(i, 1e9), max(LEAST, min(MOST, COARSE * math.sqrt(a))) ** 2 / 2)
+    pts = {(i, k): p for i in limit for k, p in enumerate(line[i])}; left = {i: [k - 1 for k in range(len(line[i]))] for i in limit}; right = {i: [k + 1 for k in range(len(line[i]))] for i in limit}
+    count = {}
+    for i, l in inside.items():
+        for x in l: count[x] = count.get(x, 0) + len(line[i]) - 1
+    B = 40; grid = {}
+    for key, (x, y) in pts.items(): grid.setdefault((x // B, y // B), set()).add(key)
+    def corner(i, k): a, b, c = pts[i, left[i][k]], pts[i, k], pts[i, right[i][k]]; return abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
+    def free(i, k):
+        t = a, b, c = pts[i, left[i][k]], pts[i, k], pts[i, right[i][k]]; side = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        if a == c: return False
+        for gx in range(min(p[0] for p in t) // B, max(p[0] for p in t) // B + 1):
+            for gy in range(min(p[1] for p in t) // B, max(p[1] for p in t) // B + 1):
+                for key in grid.get((gx, gy), ()):
+                    p = pts[key]
+                    if p in t: continue
+                    d = side(a, b, p), side(b, c, p), side(c, a, p)
+                    if min(d) >= 0 or max(d) <= 0: return False
+        return True
+    heap = [(corner(i, k), i, k) for i in limit for k in range(1, len(line[i]) - 1)]; heapq.heapify(heap); gone, waits = set(), []
+    again = True
+    while again:                # what was in the way may be gone later
+        again = False
+        while heap:
+            a, i, k = heapq.heappop(heap)
+            if (i, k) in gone or a > limit[i] or a != corner(i, k): continue
+            if any(count[x] <= 4 for x in inside[i]): continue
+            if not free(i, k): waits.append((a, i, k)); continue
+            gone.add((i, k)); x, y = pts[i, k]; grid[x // B, y // B].discard((i, k)); again = True
+            for x in inside[i]: count[x] -= 1
+            l, r = left[i][k], right[i][k]; right[i][l] = r; left[i][r] = l
+            for n in (l, r):
+                if 0 < n < len(line[i]) - 1: heapq.heappush(heap, (corner(i, n), i, n))
+        heap, waits = waits, []; heapq.heapify(heap)
+    out = [pack([p for k, p in enumerate(line[i]) if (i, k) not in gone]) if i in limit else "" for i in range(len(order))]
+    return {"arcs": out, "land": {c: [r for r, _ in l] for c, l in rings.items()}}
 
 
 def pack(p): return ",".join(map(str, [*p[0], *(v for a, b in zip(p, p[1:]) if a != b for v in (b[0] - a[0], b[1] - a[1]))]))
-out = {"source": "Natural Earth", "w": W, "h": H, "step": STEP, "arcs": [pack(lines[i]) for i in sorted(used)],
-       "coast": [order[i] for i in sorted(used) if used[i] == 1 and not arcs[i][0]], "inland": [order[i] for i in sorted(used) if used[i] > 1], "land": land, "rows": rows}
+out = {"source": "Natural Earth", "w": W, "h": H, "arcs": [pack(lines[i]) for i in sorted(used)],
+       "coast": [order[i] for i in sorted(used) if used[i] == 1 and not arcs[i][0]], "inland": [order[i] for i in sorted(used) if used[i] > 1], "land": land, "low": straight()}
 to = pathlib.Path(__file__).resolve().parent.parent / "data" / "world.json"
 to.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8", newline="\n")
 print('jumps:', [i for i in used if any(abs(a[0] - b[0]) > 1000 for a, b in zip(lines[i], lines[i][1:]))])
-print(len(land), "countries,", len(out["arcs"]), "arcs,", sum(len(lines[i]) for i in used), "points,", to.stat().st_size, "bytes; no code:", odd, "; odd rows:", sum(len(r) % 2 for r in rows), "; size", W, H)
+print(len(land), "countries,", len(out["arcs"]), "arcs,", sum(len(lines[i]) for i in used), "points,", to.stat().st_size, "bytes; no code:", odd, "; straight:", sum(len(a.split(",")) // 2 for a in out["low"]["arcs"] if a), "points,", len(json.dumps(out["low"], separators=(",", ":"))), "bytes; size", W, H)
 for c in ("NL", "GB", "US", "BB", "IS", "IE", "FR"): print(c, land.get(c, {}).get("at"))

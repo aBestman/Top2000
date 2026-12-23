@@ -27,6 +27,7 @@ JOBS = {
     "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),
     "hands": ("hands", {}, "phone", {"link": True}),
+    "landing": ("landing", {}, "phone", {"link": True}),
     "offline": ("offline", {}, "phone", {"host": "127.0.0.1", "alone": True}),
 }
 JOBS["speed"] = ("speed", {}, "phone", {"link": True, "slow": 4})      # only when you ask for it
