@@ -200,12 +200,13 @@ window.T2kYou = (() => {
       const from = turn + GAP, to = (turn += (p.n / all) * 2 * Math.PI) - GAP, half = (from + to) / 2;      // in two halves: an arc can't go all the way round
       return `<path class="${on && on !== p ? "dim" : ""}" data-fate="${p.key}" stroke="${p.color}" d="M${pt(from)}A${R} ${R} 0 0 1 ${pt(half)}A${R} ${R} 0 0 1 ${pt(to)}"><title>${p.name}: ${many(p.n, "vote")} (${pct(p.n / all)})</title></path>`;
     }).join("");
-    const place = (s) => f.place(s, y) || 1e5, list = mine.filter((s) => !on || f.fate(s, y) === on.key).sort((a, b) => place(a) - place(b));
+    const place = (s) => f.place(s, y) || 1e5, list = mine.filter((s) => !on || f.fate(s, y) === on.key).sort((a, b) => f.count(b) - f.count(a) || place(a) - place(b));      // the most votes by you (of all years) first, then by the Top 2000; not in it: after those that are
     return `<section class="pane votes"><div class="head"><h2>Your votes</h2><div class="years" role="group" aria-label="Year">${[null, ...f.years].map((x) =>
       `<button type="button" data-year="${x || ""}" aria-pressed="${x === y}">${x || "All"}</button>`).join("")}</div></div>
       <div class="split"><svg class="ring" viewBox="0 0 160 160" aria-hidden="true">${ring}<text x="80" y="88">${fmt(shown)}</text><text class="of" x="80" y="106">${shown === 1 ? "vote" : "votes"}</text></svg>
       <ul class="fates">${parts.map((p) => `<li><button type="button" data-fate="${p.key}" aria-pressed="${p === on}"${on && on !== p ? ` class="dim"` : ""}><i style="--c:${p.color}"></i><span>${p.name}</span><b>${fmt(p.n)}</b></button></li>`).join("")}</ul></div>
-      <ul class="rows ten">${list.map((s) => `<li${s.id === cut.song ? ` class="unfolded"` : ""}><button type="button" class="srow" data-song="${s.id}" aria-expanded="${s.id === cut.song}"><span><b>${esc(s.t)}</b><small>${esc(s.a)}</small></span><em>${f.place(s, y) ? `#${fmt(f.place(s, y))}` : "–"}</em></button>${s.id === cut.song ? about(f, s) : ""}</li>`).join("")}</ul></section>`;
+      <div class="cols" aria-hidden="true"><span>Song</span><span>Votes</span><span>Top 2000</span></div>
+      <ul class="rows ten">${list.map((s) => `<li${s.id === cut.song ? ` class="unfolded"` : ""}><button type="button" class="srow" data-song="${s.id}" aria-expanded="${s.id === cut.song}"><span><b>${esc(s.t)}</b><small>${esc(s.a)}</small></span><em><span class="sr">${many(f.count(s), "vote")}, </span><i aria-hidden="true">${f.count(s)}</i>${f.place(s, y) ? `#${fmt(f.place(s, y))}` : "–"}</em></button>${s.id === cut.song ? about(f, s) : ""}</li>`).join("")}</ul></section>`;
   }
   const spans = (ys) => ys.reduce((out, y, i) => (y - 1 === ys[i - 1] ? (out[out.length - 1][1] = y, out) : [...out, [y, y]]), [])      // 2020 2021 2022 2025 -> "2020–2022 · 2025"
     .map(([a, b]) => (a === b ? a : b === a + 1 ? `${a} · ${b}` : `${a}–${b}`)).join(" · ");
@@ -294,7 +295,7 @@ window.T2kYou = (() => {
       if (!f.age) return null;
       const d = f.fav[0], far = (s) => Math.abs(s.y - f.age);
       return { aged: aged(f), title: "Muzikale leeftijd", value: String(f.year - f.age), text: `De gemiddelde leeftijd van je stemmen. De jaren '${String(d).slice(2)} zijn je favoriet met ${telt(f.fav[1], "stem", "stemmen")}.`,
-        list: f.dated.filter((s) => Math.floor(s.y / 10) * 10 === d).sort((a, b) => a.y - b.y || f.rank(a) - f.rank(b)).map((s) => [s, s.y]), song: fresh([...f.dated].sort((a, b) => far(a) - far(b) || f.rank(a) - f.rank(b))) };
+        list: (aged(f) ? [...f.dated] : f.dated.filter((s) => tenOf(s.y) === d)).sort((a, b) => (aged(f) ? b.y - a.y : a.y - b.y) || f.rank(a) - f.rank(b)).map((s) => [s, s.y]), song: fresh([...f.dated].sort((a, b) => far(a) - far(b) || f.rank(a) - f.rank(b))) };
     },
     (f, fresh) => f.years.length > 2 && f.loyal.length > 0 && { title: "Trouw", value: num(f.loyal.length), text: `${f.loyal.length === 1 ? "nummer" : "nummers"} waar je elk jaar weer op stemt!`, list: ranked(f, f.loyal).map(at(f)), song: fresh(f.loyal, true) },
     (f) => { const s = f.shared[0]; return s.by.length > 1 && { kind: "klassieker", title: esc(s.t), value: `${s.by.length}/${f.group}`, text: "van jullie stemden ooit op dit nummer, een klassieker!",
@@ -369,43 +370,91 @@ window.T2kYou = (() => {
     return ms >= c.all;
   }
   const laps = (f, s) => { const c = course(f, s); return `Laatste plek: ${num(c.p[c.n - 1])} in ${c.years[c.n - 1]}, in ${c.years[c.n]} uit de lijst`; };
-  // The page .aged: your votes along a line, the oldest song at the bottom and the newest at the top. It shoots up, a light goes over it and
-  // stops at the average year: how old you are. Then the light grows over your decade, and its songs come up. Fewer votes, or all of about the same year: a card like the others.
-  const AGE = { ball: 200, line: 700, hit: 1450, lamp: 2100, still: 5100, best: 6700, list: 7500, all: 8300 }, BALL = 26, SWEEP = [[0, 1], [.4, 0], [.82, "over"], [1, "at"]];      // ms, each from the start; px; where the light is: 1 the newest
+  // The page .aged: your votes along a line. First the oldest: its cover, its year, its title. Then the line shoots up and slows down, and the newest
+  // comes the same way. Back down: a dot for each vote between them, and the decades. A light looks for the average year: how old you are, and that stays
+  // marked. Then it grows over your decade and the list comes. Any decade can be tapped, and scrolling the list moves the light along (pickTen()).
+  // Fewer votes, or all of about the same year: a card like the others.
+  const AGE = { ball: 300, line: 2100, hit: 3900, young: 3800, dots: 5500, down: 6900, lamp: 7300, still: 9900, best: 11300, list: 12000, all: 12800 }, BALL = 26, SWEEP = [[0, 0], [.42, 1], [.82, "over"], [1, "at"]];      // ms, each from the start; px; where the light is: 1 the newest
+  const tenOf = (y) => Math.floor(y / 10) * 10, tens = (d) => `'${String(d).slice(2)}`;
   const aged = (f) => f.dated.length > 4 && Math.max(...f.dated.map((s) => s.y)) - Math.min(...f.dated.map((s) => s.y)) >= 10;
   function ages(f, H) {                                         // where it all goes in a height of H: { y(year), dots: [{ s, x, y, q }], q: how far up }
-    const all = [...f.dated].sort((a, b) => a.y - b.y || f.rank(a) - f.rank(b)), old = all[0], young = all.filter((s) => s.y === all.at(-1).y)[0], X = 34, low = H - 2 * BALL - 14, high = 2 * BALL + 14;
+    const all = [...f.dated].sort((a, b) => a.y - b.y || f.rank(a) - f.rank(b)), old = all[0], young = all.filter((s) => s.y === all.at(-1).y)[0], X = 62, low = H - 2 * BALL - 14, high = 2 * BALL + 14;
     const q = (year) => (year - old.y) / (young.y - old.y), y = (year) => low - q(year) * (low - high), dots = [];
     for (const s of all) {
       if (s === old || s === young) continue;
       const at = y(s.y), x = [0, 9, -9, 18, -18, 27, -27].find((dx) => !dots.some((d) => Math.hypot(d.x - X - dx, d.y - at) < 8.6)) ?? 0;      // the same year: beside each other
       dots.push({ s, x: X + x, y: at, q: q(s.y) });
     }
-    return { old, young, X, y, q, dots, decade: f.fav[0] };
+    // The decades: { d, n votes, at: where its first year is (or your oldest song), from, to: the part of the line that's its own }
+    const decades = []; for (let d = tenOf(old.y); d <= young.y; d += 10) decades.push({ d, n: all.filter((s) => tenOf(s.y) === d).length, at: y(Math.max(d, old.y)), from: d + 10 > young.y ? 0 : y(d + 10), to: d <= old.y ? H : y(d) });
+    decades.forEach((x, i) => { x.name = i > 0 || !decades[1] || x.at - decades[1].at >= 18; });      // the first may have hardly any room
+    return { old, young, X, y, q, dots, decades, decade: f.fav[0] };
   }
-  const bandOf = (g) => [Math.max(g.y(g.decade + 9) - 9, g.y(g.young.y) - 9), Math.min(g.y(g.decade) + 9, g.y(g.old.y) + 9)];      // your decade on the line: [top, bottom]
+  const bandOf = (g, d) => [tenOf(g.young.y) === d ? -4 : g.y(d + 9) - 9, tenOf(g.old.y) === d ? g.y(g.old.y) + 14 + 2 * BALL + 4 : g.y(d) + 9];      // a decade on the line: [top, bottom], with the cover if that's one of it
+  const said = (f, d) => { const n = f.dated.filter((s) => tenOf(s.y) === d).length; return d === f.fav[0] ? `De jaren ${tens(d)} zijn je favoriet met ${telt(n, "stem", "stemmen")}.` : `Uit de jaren ${tens(d)} ${n === 1 ? "komt" : "komen"} ${telt(n, "stem", "stemmen")}.`; };
+  const light = (box, y0, y1, r) => { for (const el of box.querySelectorAll("mask rect, .glow")) for (const [key, v] of Object.entries({ x: box.g.X - 32, y: y0, width: 64, height: Math.max(12, y1 - y0), rx: r })) el.setAttribute(key, v.toFixed(1)); };
+  function marked(box, d) {                                     // everything that's of decade d
+    box.now = d;
+    for (const b of box.querySelectorAll(".tens button")) b.setAttribute("aria-pressed", Number(b.dataset.ten) === d);
+    box.querySelectorAll(".lit circle").forEach((c, i) => c.classList.toggle("mine", tenOf(box.g.dots[i].s.y) === d));
+    for (const li of box.querySelectorAll(".rows li")) li.classList.toggle("mine", tenOf(Number(li.querySelector("em").textContent)) === d);
+    box.querySelector(".best .say").textContent = said(told.f, d);
+  }
+  function pickTen(box, d, scroll) {                             // another decade: the light goes there, and the list too unless it's the list you're moving
+    if (!box.g || box.now === d) { if (!scroll) return; } else {
+      const [a0, a1] = box.band, [b0, b1] = bandOf(box.g, d), t0 = performance.now(), run = (box.run = (box.run || 0) + 1), quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      marked(box, d);
+      const step = (now) => { if (box.run !== run) return; const k = quick ? 1 : soft(part(now - t0, 0, 380)); box.band = [mid(a0, b0, k), mid(a1, b1, k)]; light(box, ...box.band, 16); if (k < 1) requestAnimationFrame(step); };
+      step(t0);
+    }
+    if (scroll) toTen(box, d, matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  }
+  function toTen(box, d, behavior) {
+    const rows = box.querySelector(".rows"), li = rows.querySelector("li.mine");
+    box.free = false; if (li) rows.scrollTo({ top: li.offsetTop, behavior });
+  }
+  function choosing(box) {                                      // the decades and the list of .aged
+    const rows = box.querySelector(".rows");
+    box.addEventListener("click", (e) => { const b = e.target.closest(".tens button"); if (b) pickTen(box, Number(b.dataset.ten), true); });
+    for (const t of ["pointerdown", "touchstart", "wheel", "keydown"]) rows.addEventListener(t, () => { box.free = true; }, { passive: true });
+    rows.addEventListener("scroll", () => {                     // the row it's about: the first one at the top, the last one at the end
+      if (!box.free || !box.closest(".aged").done) return;
+      const way = rows.scrollHeight - rows.clientHeight, at = rows.scrollTop + Math.max(0, Math.min(1, rows.scrollTop / way || 0)) * (rows.clientHeight - 2), li = [...rows.children].find((x) => x.offsetTop + x.offsetHeight > at);
+      if (li) pickTen(box, tenOf(Number(li.querySelector("em").textContent)));
+    }, { passive: true });
+  }
   function grows(leaf, ms) {                                    // the page after ms
     const box = leaf.querySelector(".ages"), f = told.f, H = box.clientHeight, W = box.clientWidth, tells = box.querySelector(".tells"), rows = box.querySelector(".rows");
     if (!H) return false;
-    if (box.size !== `${W} ${H}`) {
-      box.size = `${W} ${H}`; const g = (box.g = ages(f, H)), dot = (d) => `<circle cx="${d.x}" cy="${d.y.toFixed(1)}" r="3.6"${Math.floor(d.s.y / 10) * 10 === g.decade ? ' class="mine"' : ""}/>`, line = `<path d="M${g.X} ${H - BALL}V${BALL}" pathLength="1"/>`;
-      box.querySelector("svg").innerHTML = `<mask id="lamp" maskUnits="userSpaceOnUse" x="0" y="0" width="90" height="${H}"><rect fill="#fff"/></mask><rect class="glow"/><g class="dim">${line}${g.dots.map(dot).join("")}</g><g class="lit" mask="url(#lamp)">${line}${g.dots.map(dot).join("")}</g>`;
+    const fresh = box.size !== `${W} ${H}`;
+    if (fresh) {
+      box.size = `${W} ${H}`; box.run = (box.run || 0) + 1;
+      const g = (box.g = ages(f, H)), dot = (d) => `<circle cx="${d.x}" cy="${d.y.toFixed(1)}" r="3.6"/>`, line = `<path class="line" d="M${g.X} ${H - BALL}V${BALL}" pathLength="1"/>`, at = g.y(f.age).toFixed(1);
+      box.querySelector("svg").innerHTML = `<mask id="lamp" maskUnits="userSpaceOnUse" x="0" y="-8" width="110" height="${H + 16}"><rect fill="#fff"/></mask><rect class="glow"/>${g.decades.map((x) => `<path class="ten" d="M${g.X - 26} ${x.at.toFixed(1)}h16"/>`).join("")}<g class="dim">${line}${g.dots.map(dot).join("")}</g><g class="lit" mask="url(#lamp)">${line}${g.dots.map(dot).join("")}</g><g class="mean"><path d="M${g.X - 24} ${at}H${g.X + 25}"/><circle cx="${g.X}" cy="${at}" r="6"/></g>`;
+      box.querySelector(".tens").innerHTML = g.decades.map((x) => `<button type="button" data-ten="${x.d}" aria-label="De jaren ${tens(x.d)}" style="top:${x.from.toFixed(1)}px;height:${(x.to - x.from).toFixed(1)}px"${x.n ? "" : " disabled"}><span style="top:${(x.at - x.from).toFixed(1)}px"${x.name ? "" : " hidden"}>${tens(x.d)}s</span></button>`).join("");
+      const say = box.querySelector(".best .say"), now = box.now ?? g.decade; say.style.minHeight = ""; marked(box, g.decade); say.style.minHeight = say.offsetHeight + "px"; marked(box, now);      // your favourite has the longest line: the list stays where it is
       const wide = getComputedStyle(tells).display === "grid", first = tells.querySelector(".first"), best = tells.querySelector(".best"), room = H - 4 * BALL - 20;      // the list: as many whole lines as there's room for
       rows.style.maxHeight = ""; const other = (wide ? 0 : first.offsetHeight) + best.offsetHeight - rows.offsetHeight;
       rows.style.minHeight = 0; rows.style.maxHeight = `${44 * Math.max(1, Math.min(5, Math.floor((room - other) / 44)))}px`; rows.dispatchEvent(new Event("scroll"));
       const top = 2 * BALL + 10, down = (h) => Math.max(top, Math.min(H - top - h, g.y(f.age) - first.offsetHeight / 2));
-      box.from = down(first.offsetHeight); box.to = down(tells.offsetHeight);
+      box.from = down(first.offsetHeight); box.to = down(tells.offsetHeight); toTen(box, box.now, "auto");
     }
     const g = box.g, el = (q, all) => (all ? box.querySelectorAll(q) : box.querySelector(q)), pop = (t) => { const x = part(ms, t, t + 280) - 1; return Math.max(0, 1 + 2.7 * x ** 3 + 1.7 * x ** 2); };
-    const up = 1 - (1 - part(ms, AGE.line, AGE.hit)) ** 3, when = (q) => AGE.line + (1 - (1 - q) ** (1 / 3)) * (AGE.hit - AGE.line);
-    for (const p of el("path", true)) { p.style.strokeDasharray = 1; p.style.strokeDashoffset = 1 - up; }
-    const n = g.dots.length; el("circle", true).forEach((c, i) => c.setAttribute("r", (3.6 * pop(when(.08 + .84 * g.dots[i % n].q))).toFixed(2)));
-    for (const [q, t] of [["old", AGE.ball], ["young", AGE.hit - 60]]) { el(`.ball.${q}`).style.scale = pop(t).toFixed(3); el(`.vote.${q}`).style.opacity = part(ms, t + 150, t + 500) * (1 - .4 * part(ms, AGE.still, AGE.still + 400)); }
-    // The light: down over the line, back up, a bit past the year and to it. Then it grows over the decade.
-    const t = part(ms, AGE.lamp, AGE.still), a = g.q(f.age), to = (v) => (v === "at" ? a : v === "over" ? Math.min(1, a + .07) : v), k = Math.max(1, SWEEP.findIndex(([x]) => t <= x)), [t0, v0] = SWEEP[k - 1], [t1, v1] = SWEEP[k];
-    const at = mid(g.y(g.old.y), g.y(g.young.y), mid(to(v0), to(v1), soft((t - t0) / (t1 - t0)))), wide = soft(part(ms, AGE.best, AGE.best + 600)), [b0, b1] = bandOf(g), y0 = mid(at - 32, b0, wide), y1 = mid(at + 32, b1, wide), on = part(ms, AGE.lamp - 250, AGE.lamp + 150);
-    for (const r of [el("mask rect"), el(".glow")]) for (const [key, v] of Object.entries({ x: g.X - 32, y: y0, width: 64, height: Math.max(12, y1 - y0), rx: mid(32, 16, wide) })) r.setAttribute(key, typeof v === "number" ? v.toFixed(1) : v);
-    el(".glow").style.opacity = on; el(".lit").style.opacity = on; el(".dim").style.opacity = 1 - .68 * on; box.classList.toggle("decade", ms >= AGE.best);
+    const up = 1 - (1 - part(ms, AGE.line, AGE.hit)) ** 4, when = (y) => mid(AGE.dots, AGE.down, Math.max(0, Math.min(1, (y - g.y(g.young.y)) / (g.y(g.old.y) - g.y(g.young.y)))));      // it shoots out and slows down; the dots: from the top down
+    for (const p of el(".line", true)) { p.style.strokeDasharray = 1; p.style.strokeDashoffset = 1 - up; p.style.visibility = up ? "" : "hidden"; }
+    const n = g.dots.length; el(".dim circle, .lit circle", true).forEach((c, i) => c.setAttribute("r", (3.6 * pop(when(g.dots[i % n].y))).toFixed(2)));
+    const quiet = 1 - .4 * part(ms, AGE.still, AGE.still + 400);
+    for (const [q, t] of [["old", AGE.ball], ["young", AGE.young]]) {      // the cover, the year, the title: one after the other
+      const x = soft(part(ms, t, t + 550)); el(`.ball.${q}`).style.opacity = x; el(`.ball.${q}`).style.scale = mid(.7, 1, x).toFixed(3);
+      el(`.year.${q}`).style.opacity = part(ms, t + 550, t + 900) * quiet; el(`.vote.${q}`).style.opacity = part(ms, t + 1000, t + 1400) * quiet;
+    }
+    const names = el(".tens span", true), marks = el(".ten", true); g.decades.forEach((x, i) => { const v = part(ms, when(x.at), when(x.at) + 350); names[i].style.opacity = v; marks[i].style.opacity = v * .45; });
+    // The light: up over the line, back down, a bit past the year and to it. Then it grows over the decade.
+    const t = part(ms, AGE.lamp, AGE.still), a = g.q(f.age), to = (v) => (v === "at" ? a : v === "over" ? Math.max(0, a - .07) : v), k = Math.max(1, SWEEP.findIndex(([x]) => t <= x)), [t0, v0] = SWEEP[k - 1], [t1, v1] = SWEEP[k];
+    const at = mid(g.y(g.old.y), g.y(g.young.y), mid(to(v0), to(v1), soft((t - t0) / (t1 - t0)))), wide = soft(part(ms, AGE.best, AGE.best + 600)), [b0, b1] = bandOf(g, box.now), on = part(ms, AGE.lamp - 250, AGE.lamp + 150);
+    if (fresh || !leaf.done) { box.band = [mid(at - 32, b0, wide), mid(at + 32, b1, wide)]; light(box, ...box.band, mid(32, 16, wide)); }
+    el(".glow").style.opacity = on; el(".lit").style.opacity = on; el(".dim").style.opacity = 1 - .68 * on; box.classList.toggle("decade", ms >= AGE.best); box.classList.toggle("open", ms >= AGE.list);
+    const mark = pop(AGE.still - 60); el(".mean").style.opacity = Math.min(1, mark); el(".mean").style.scale = `${mark.toFixed(3)} 1`;
     const tell = soft(part(ms, AGE.still - 100, AGE.still + 450)), list = soft(part(ms, AGE.list, AGE.list + 700)), rise = soft(part(ms, AGE.best, AGE.list)), first = el(".first"), best = el(".best");
     tells.style.translate = `0 ${mid(box.from, box.to, rise).toFixed(1)}px`; first.style.opacity = tell; first.style.scale = mid(.8, 1, tell); best.style.opacity = list; best.style.visibility = list ? "" : "hidden"; best.style.translate = `0 ${((1 - list) * 14).toFixed(1)}px`;
     return (leaf.done = ms >= AGE.all);
@@ -1061,9 +1110,9 @@ window.T2kYou = (() => {
       return `<section class="leaf world"><canvas aria-hidden="true"></canvas><aside class="spot" aria-live="polite"></aside><div><p class="name"><span>Welk land is jouw favoriet?</span></p><div class="home" aria-live="polite"><strong></strong><p style="--ink:${land().top.at(-1).ink}"><span></span></p></div>${slab(land().list)}</div></section>`;
     };
     const age = ({ title, value, text, list, quiet, song: s }) => {
-      const { old, young } = ages(f, 600), [one, two] = text.split(/(?<=\.) /), vote = (x, at) => `<i class="ball ${at}" data-own="${x.id}"></i><p class="vote ${at}"><b>${esc(x.t)}</b><small>${esc(x.a)}</small></p>`;
+      const { old, young } = ages(f, 600), [one, two] = text.split(/(?<=\.) /), vote = (x, at) => `<i class="ball ${at}" data-own="${x.id}"></i><span class="year ${at}">${tens(x.y)}</span><p class="vote ${at}"><b>${esc(x.t)}</b><small>${esc(x.a)}</small></p>`;
       return `<section class="leaf aged"><div><p class="name"><span>${title}</span><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button></p>
-      <div class="ages"><svg aria-hidden="true"></svg>${vote(young, "young")}${vote(old, "old")}<div class="tells"><div class="first"><small>${f.age}</small><h2>${value}</h2><p class="say">${one}</p></div><div class="best"><p class="say">${two}</p>${slab(list)}</div></div></div></div>${tune(quiet ? null : s)}</section>`;
+      <div class="ages"><svg aria-hidden="true"></svg><div class="tens"></div>${vote(young, "young")}${vote(old, "old")}<div class="tells"><div class="first"><small>${f.age}</small><h2>${value}</h2><p class="say">${one}</p></div><div class="best"><p class="say">${two}</p>${slab(list)}</div></div></div></div>${tune(quiet ? null : s)}</section>`;
     };
     const slab = (list, all, s) => `<div class="slab"><ul class="rows${all ? " all" : ""}"${all ? "" : ' tabindex="0"'}>${list.map(([x, r]) => `<li><button type="button" class="srow${x === s ? " on" : ""}" data-own="${x.id}"><span><b>${esc(x.t)}</b> <small>${esc(x.a)}</small></span>${r ? `<em>${r}</em>` : ""}</button></li>`).join("")}</ul></div>`;
     const leaf = ({ title, value, unit, text, list, all, sum, art, quiet, song: s }) => `<section class="leaf"${s || art ? ` data-cover="${(s || art).id}"` : ""}><div><p class="name"><span>${title}</span>${sum ? "" : `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`}</p>${big(value, unit)}${text ? `<p class="say">${text}</p>` : ""}${sum ? `<div class="slab"><ul class="rows sum" tabindex="0">${sum.map(([k, v]) => `<li><span>${k}</span><em>${v}</em></li>`).join("")}</ul></div><div class="end"><button type="button" class="do" data-share>${SHARE}Delen</button><button type="button" class="small" data-again>Opnieuw</button></div>${other.length ? `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">Jouw ${y}</button>`).join("")}</div>` : ""}` : ""}${list ? slab(list, all, s) : ""}</div>${tune(quiet ? null : s)}</section>`;
@@ -1157,6 +1206,7 @@ window.T2kYou = (() => {
     for (const by of [turnByTouch, turnByWheel, turnByKey]) by($("#leaves"));
     if (stage) sideways($("#leaves"), stage);
     for (const r of document.querySelectorAll(".leaf .rows")) goesOn(r);
+    if ($(".ages")) choosing($(".ages"));
   }
 
   // The cover of the album behind the lower part of a card, once it has arrived.
@@ -1257,18 +1307,21 @@ window.T2kYou = (() => {
       return c;
     }
     if (leaf.matches(".aged")) {                                // KEEP IN STEP with grows() and .ages in glass.css
-      const top = 74, h = H - top - 48, d = ages(told.f, h), x0 = L + d.X - 6, C = L + 78, [b0, b1] = bandOf(d), red = getComputedStyle(document.documentElement).getPropertyValue("--red") || "#d9151b", ROW = 40;
+      const top = 74, h = H - top - 48, d = ages(told.f, h), x0 = L + d.X - 4, C = L + 98, [b0, b1] = bandOf(d, leaf.querySelector(".ages").now ?? d.decade), ten = leaf.querySelector(".ages").now ?? d.decade, red = getComputedStyle(document.documentElement).getPropertyValue("--red") || "#d9151b", ROW = 40;
       font(26, 800); put(text(".name span"), L, 48);
       g.save(); g.translate(x0 - d.X, top); g.strokeStyle = "rgba(255, 255, 255, .32)"; g.lineWidth = 2; g.beginPath(); g.moveTo(d.X, BALL); g.lineTo(d.X, h - BALL); g.stroke();
       g.fillStyle = "rgba(255, 255, 255, .13)"; g.beginPath(); g.roundRect(d.X - 32, b0, 64, b1 - b0, 16); g.fill();
-      for (const o of d.dots) { const best = Math.floor(o.s.y / 10) * 10 === d.decade; g.fillStyle = best ? red : "rgba(255, 255, 255, .5)"; g.beginPath(); g.arc(o.x, o.y, 3.6, 0, 7); g.fill(); }
+      for (const o of d.dots) { g.fillStyle = tenOf(o.s.y) === ten ? "#fff" : "rgba(255, 255, 255, .42)"; g.beginPath(); g.arc(o.x, o.y, 3.6, 0, 7); g.fill(); }
       for (const [q, y] of [["young", BALL], ["old", h - BALL]]) { const img = leaf.querySelector(`.ball.${q} img`); g.save(); g.beginPath(); g.arc(d.X, y, img ? BALL : 9, 0, 7); if (img) { g.clip(); g.drawImage(img, d.X - BALL, y - BALL, 2 * BALL, 2 * BALL); } else { g.fillStyle = "#fff"; g.fill(); } g.restore(); }
+      for (const x of d.decades) { g.fillStyle = "rgba(255, 255, 255, .22)"; g.fillRect(d.X - 26, x.at - 1, 16, 2); if (x.name) { font(13, x.d === ten ? 800 : 500); g.globalAlpha = x.d === ten ? 1 : .6; put(`${tens(x.d)}s`, d.X - 32, x.at + 4.5, "right"); g.globalAlpha = 1; } }
+      g.fillStyle = red; g.fillRect(d.X - 24, d.y(told.f.age) - 1.5, 49, 3); g.beginPath(); g.arc(d.X, d.y(told.f.age), 6, 0, 7); g.fill();
+      for (const [q, y] of [["young", BALL], ["old", h - BALL]]) { font(16, 800); put(text(`.year.${q}`), d.X - 32, y + 6, "right"); }
       g.restore();
       for (const [q, y] of [["young", top + BALL], ["old", top + h - BALL]]) { font(16, 700); put(clip(text(`.vote.${q} b`), R - C), C, y - 1); font(14, 500); put(clip(text(`.vote.${q} small`), R - C), C, y + 17); }
-      const all = [...leaf.querySelectorAll(".rows li")], rows = all.slice(0, 5), rest = all.length - rows.length;
+      const all = [...leaf.querySelectorAll(".rows li.mine")], rows = all.slice(0, 5), rest = all.length - rows.length;
       font(17, 600); const [one, two] = [...leaf.querySelectorAll(".say")].map((p) => wrap(p.textContent, R - C)), tall = 20 + 92 + one.length * 22 + 18 + two.length * 22 + 10 + rows.length * ROW + (rest ? 28 : 0);
       let y = top + Math.max(66, Math.min(h - 66 - tall, d.y(told.f.age) - 70));
-      font(17, 700); put(text(".first small"), C, y + 14); font(96, 800); put(text(".first h2"), C - 4, y + 96); y += 112; font(17, 600); one.forEach((l) => put(l, C, (y += 22) - 5)); y += 18; two.forEach((l) => put(l, C, (y += 22) - 5)); y += 10;
+      font(17, 700); put(text(".first small"), C, y + 14); font(96, 800); put(text(".first h2"), C - 4, y + 96, "left", red); y += 112; font(17, 600); one.forEach((l) => put(l, C, (y += 22) - 5)); y += 18; two.forEach((l) => put(l, C, (y += 22) - 5)); y += 10;
       glass(C - 6, y, R - C + 12, rows.length * ROW + (rest ? 28 : 0), 20);
       rows.forEach((li, i) => { const base = y + i * ROW + 25; if (i) { g.fillStyle = "rgba(255, 255, 255, .2)"; g.fillRect(C + 6, y + i * ROW, R - C - 12, .8); } font(15, 700); const yr = text("em", li), rw = wide(yr); put(yr, R - 6, base, "right"); put(clip(text("b", li), R - C - 24 - rw), C + 6, base); });
       if (rest) { font(14, 400); put(`en nog ${num(rest)}`, C + 6, y + rows.length * ROW + 18); }

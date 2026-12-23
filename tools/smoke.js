@@ -139,6 +139,7 @@ const JOBS = {
       ok(`Stats of voter ${i + 1}`, $("h1", y).textContent === name && !BAD.test(y.textContent) && $$(".pane", y).length >= 5, () => y.textContent.match(BAD) || $$(".pane", y).length);
       ok(`nothing sticks out (voter ${i + 1})`, document.documentElement.scrollWidth <= innerWidth);
       same(`the ring adds up (voter ${i + 1})`, $$(".fates b").reduce((n, b) => n + Number(b.textContent), 0), all);
+      const rank = $$(".ten em").map((e) => [Number($("i", e).textContent), Number(e.lastChild.textContent.replace(/\D/g, "")) || 1e5]); ok(`the most votes first, then the Top 2000 (voter ${i + 1})`, rank.every(([v, p], k) => !k || v < rank[k - 1][0] || (v === rank[k - 1][0] && p >= rank[k - 1][1])), () => JSON.stringify(rank.slice(0, 9)));
       let n = 0; for (const year of $$(".votes .years [data-year]").map((b) => b.dataset.year).filter(Boolean)) { click(`.votes .years [data-year="${year}"]`); n += Number($(".ring text").textContent); }
       same(`its years add up too (voter ${i + 1})`, n, all);
       click('.votes .years [data-year=""]'); click(".fates button"); const part = Number($(".ring text").textContent); same(`a part of the ring (voter ${i + 1})`, part, Number($(".fates [aria-pressed=true] b").textContent));
@@ -178,6 +179,16 @@ const JOBS = {
           let stage = leaf.closest(".pair") && $(".stage");
           await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".mosaic") ? $(".wall button") : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged") ? leaf.done : true));
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
+          if (leaf.matches(".aged")) {
+            const box = $(".ages", leaf), rows = $(".rows", leaf), on = () => $$('.tens [aria-pressed="true"]', box).map((b) => b.dataset.ten).join(), was = on(), other = $$(".tens button:not(:disabled)", box).find((b) => b.dataset.ten !== was), ten = (li) => String(Math.floor($("em", li).textContent / 10) * 10);
+            ok(`${where}: the list is at your decade`, $$("li.mine", rows).length && $$("li.mine", rows).every((li) => ten(li) === was), was);
+            if (other) {
+              click(other); await wait(700); const li = $("li.mine", rows), y = li.offsetTop - rows.scrollTop;
+              ok(`${where}: another decade`, on() === other.dataset.ten && ten(li) === on() && y > -2 && y < rows.clientHeight, () => `${on()} ${y}`);
+              rows.dispatchEvent(new Event("wheel")); rows.scrollTop = 0; await wait(150); if (rows.scrollHeight > rows.clientHeight + 90) ok(`${where}: the light follows the list`, on() === ten(rows.children[0]), on());
+              click(`.tens [data-ten="${was}"]`, box); await wait(500); ok(`${where}: and back`, on() === was);
+            }
+          }
           const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
           await wait(30);
           const seen = stage || leaf, text = seen.innerText, div = leaf.matches(".intro") ? null : seen.firstElementChild?.matches(".sleeve") ? seen.children[1] : seen.querySelector(":scope > div");
