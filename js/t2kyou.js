@@ -1125,13 +1125,13 @@ window.T2kYou = (() => {
           g.fillStyle = a; g.fillRect(X, top, w + 1, h);
         }
         g.restore(); box(); g.lineWidth = 1; g.strokeStyle = "rgba(255, 255, 255, .24)"; g.stroke();
-        font(16, 700); const left = img ? 60 : 22, at = X + left, room = wide2 - left - 112, name = wrap(text("b", li), room), t = name.length > 2 ? [name[0], name.slice(1).join(" ")] : name, mid2 = top + h / 2 - (t.length * 19 + 18) / 2;
+        font(16, 700); const left = img ? 60 : 22, at = X + left, room = wide2 - left - (li.querySelector(".many") ? 146 : 112), name = wrap(text("b", li), room), t = name.length > 2 ? [name[0], name.slice(1).join(" ")] : name, mid2 = top + h / 2 - (t.length * 19 + 18) / 2;
         t.forEach((l, k) => put(clip(l, room), at, mid2 + 15 + k * 19));
         font(14, 400); put(clip(text("small", li), room), at, mid2 + t.length * 19 + 14);
       }), 1]);
       parts.push([10, () => {}]); lines(text(".also"), 22, 700, 28);
       parts.stamps = (y) => all.forEach((li, i) => { const ems = [...li.querySelectorAll("em")]; ems.forEach((em, j) => {
-        const many = ems.length > 2; font(many ? 12 : 14, 800); const red = getComputedStyle(em).backgroundColor, t = em.textContent, w = wide(t) + (many ? 14 : 20), x = R + 2 - w / 2 - (many ? (j % 2 ? 66 : 0) : j % 2 ? 16 : 0), cy = y + i * (h + GAP) + h / 2 + (many ? (j >> 1) - ((ems.length - 1) >> 1) / 2 : j - (ems.length - 1) / 2) * 27;      // more than two: side by side
+        const many = ems.length > 2; font(many ? 12 : 14, 800); const red = getComputedStyle(em).backgroundColor, pad = many ? 14 : 20, t = clip(em.textContent, (many ? 74 : j % 2 ? 92 : 100) - pad), w = wide(t) + pad, x = R + 2 - w / 2 - (many ? (j % 2 ? 66 : 0) : j % 2 ? 16 : 0), cy = y + i * (h + GAP) + h / 2 + (many ? (j >> 1) - ((ems.length - 1) >> 1) / 2 : j - (ems.length - 1) / 2) * 27;      // more than two: side by side
         g.save(); g.translate(x, cy); g.rotate(parseFloat(em.style.getPropertyValue("--tilt")) * Math.PI / 180);
         g.beginPath(); g.roundRect(-w / 2, -14, w, 28, 6); g.fillStyle = red; g.fill(); const c = getComputedStyle(em).color; g.strokeStyle = c; g.globalAlpha = .55; g.beginPath(); g.roundRect(-w / 2 + 2.5, -11.5, w - 5, 23, 4); g.stroke(); g.globalAlpha = 1; put(t, 0, 5, "center", c); g.restore();
       }); });
