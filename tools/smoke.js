@@ -232,11 +232,12 @@ const JOBS = {
     for (const way of ["biljet", "knoppen", "plaat", "rad"]) { click(`[data-way=${way}]`); await wait(100); click($$(".cover [data-me]")[0]); await until(`${way}: a tap on a name`, () => me() === names[0]); await wait(900); }
     ok("and the wheel turned to it", $(".drum .at [data-me]")?.dataset.me === names[0]);
     click(".edition [data-wrapped]:not(.on)"); await wait(200); ok("another year", $(".edition summary").textContent !== $$(".edition [data-wrapped]")[0].textContent);
-    const box = $("#leaves"), seen = new Set();
+    const bar = () => $$(".nr, .tempo, .reset, .trying").some((el) => el.getClientRects().length), box = $("#leaves"), seen = new Set();
+    ok("dev mode: the controls", bar()); click(".devs"); await wait(50); ok("and without it none, but the switch", !bar() && $(".devs").getClientRects().length); click(".devs"); ok("back again", bar());
     key(box, "ArrowDown"); await until("then the sound", () => $(".leaf.loud.in")); await until("which goes on by itself", () => $(".leaf.intro.in"), 12000);
     key($("#leaves"), "End"); await until("the last page", () => $(".leaf.in .sum")); await wait(300); key($("#leaves"), "ArrowUp");      // the map comes just before it
-    await until("five countries, then the songs of the first", () => { const b = $(".spot.on .medal"); if (b) seen.add(b.textContent); return $(".leaf.world.pinned"); }, 25000);
-    same("counted down", [...seen].join(), "5,4,3,2"); ok("its list", $$(".world .rows li").length > 0);
+    await until("five countries, then the songs of the first", () => { const b = $(".spot.on b"); if (b) seen.add(b.textContent); return $(".leaf.world.pinned"); }, 25000);
+    same("counted down, without a number", [seen.size, [...seen].some((x) => /\d/.test(x))], [4, false]); ok("its list, without places", $$(".world .rows li").length > 0 && !$(".world .rows em"));
   },
 
   // ---------------------------------------------------------------- turning the pages by hand: finger, wheel, dots, sideways

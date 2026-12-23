@@ -209,7 +209,7 @@ class Browser:
 # Before the page's own scripts. Chance always falls the same way, so that two runs (and two pictures) are the same.
 def before(o):
     code = "{let s=7;Math.random=()=>(s=(s*16807)%2147483647)/2147483647;window.again=()=>(s=7);}"
-    if o.get("link"): code += "try{localStorage['friends2000-spotify']??=JSON.stringify({clientId:'dev',access:'dev',refresh:null,scope:'',until:4e12});localStorage['t2k-story-sound']??='0'}catch{}"
+    if o.get("link"): code += "try{localStorage['friends2000-spotify']??=JSON.stringify({clientId:'dev',access:'dev',refresh:null,scope:'',until:4e12});localStorage['t2k-story-sound']??='0';localStorage['t2k-dev']??='1'}catch{}"
     return code
 
 
