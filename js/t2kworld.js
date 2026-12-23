@@ -1,7 +1,7 @@
 // The world in Wrapped: a searchlight goes over a dark map, past your countries from number five to number one. The map is data/world.json
 // (made with tools/world.py). No page needs it until search() is called; then it's fetched once.
-//   T2kWorld.search(canvas, { tour: [["SE", "#b87"], ["GB", "#fc0"]], pace: () => 1, at, found }) -> { end(), stop(), done }
-//     tour: the countries with the colour they get, the winner last. The light stands still in the middle, the world slides by below it
+//   T2kWorld.search(canvas, { tour: [["SE", "#b87", 1800, 1], ["GB", "#fc0"]], pace: () => 1, at, found }) -> { end(), stop(), done }
+//     tour: the countries with the colour they get (null: none, and at() isn't told), ms to look at it, and how long to get there (1: normal), the winner last. The light stands still in the middle, the world slides by below it
 //     at(i, x, y): the light is on country i of the tour, its top is at x, y of the canvas (-1: on none)
 //     found() is called when the light has the winner, before it zooms in; end(): everything at once, as it ends; stop(): no more drawing
 //   T2kWorld.name("GB")   "Verenigd Koninkrijk"
@@ -9,7 +9,7 @@
 window.T2kWorld = (() => {
   const BACK = "#0a0a0b", R = 102;                              // R: the light, px
   const CLOSE = .75;                                            // px per unit
-  const LEG = 900, PER = .49, LOOK = 1400, FOUND = 500, ZOOM = 1700;      // ms: from one country to the next (and per unit of distance), a look at it, still at the last one, zooming in
+  const LEG = 900, PER = .49, FOUND = 500, ZOOM = 1700;      // ms: from one country to the next (and per unit of distance), still at the last one, zooming in
   let names = null;                                             // made when it's asked for: that takes a moment
   const name = (code) => { try { return (names ||= new Intl.DisplayNames("nl", { type: "region" })).of(code); } catch { return code; } };
   const mid = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ease = (t) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
@@ -45,12 +45,12 @@ window.T2kWorld = (() => {
   // Where the light is after t ms: a look at every country, a bit past the last one and back to it. legs: { p, q, t, ms, i }, from p to q, from
   // t on, i: which country of the tour is there (none: undefined), until: when it goes on.
   function route(w, tour) {
-    const stops = tour.map(([c], i) => ({ i, q: w.land[c]?.at })).filter((x) => x.q), { i: won, q: h } = stops.pop(), last = stops.at(-1)?.q || [h[0] - 500, h[1] + 200];
+    const stops = tour.map(([c, , look, haste], i) => ({ i, look, haste, q: w.land[c]?.at })).filter((x) => x.q), { i: won, q: h } = stops.pop(), last = stops.at(-1)?.q || [h[0] - 500, h[1] + 200];
     const first = stops[0]?.q || last, from = [clamp(first[0] + (first[0] > w.w / 2 ? -700 : 700), 200, w.w - 200), clamp(first[1] + 420, 0, w.h)], dx = h[0] - last[0], dy = h[1] - last[1], far = Math.hypot(dx, dy) || 1;
     const past = [h[0] + (dx / far) * Math.min(240, far * .3), h[1] + (dy / far) * Math.min(140, far * .3)], legs = [];
     let p = from, t = 0;
-    for (const [q, look, bend, i] of [...stops.map(({ q, i }, n) => [q, LOOK, n % 2 ? -.16 : .16, i]), [past, 40, .1], [h, FOUND, 0, won]]) {
-      const d = Math.hypot(q[0] - p[0], q[1] - p[1]), ms = ((q === h ? LEG * .7 : LEG) + PER * d);
+    for (const [q, look, bend, i, haste = 1] of [...stops.map(({ q, i, look, haste }, n) => [q, look, n % 2 ? -.16 : .16, i, haste]), [past, 40, .1], [h, FOUND, 0, won]]) {
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]), ms = ((q === h ? LEG * .7 : LEG) + PER * d) * haste;
       legs.push({ p, q, t, ms, bend, i, until: t + ms + look }); t += ms + look; p = q;
     }
     return { all: t, legs, at: (ms) => {
@@ -78,7 +78,7 @@ window.T2kWorld = (() => {
       const paint = (c, part) => { for (const l of way.legs) {      // the countries the light has been to keep their colour
         if (l.i === undefined) continue;
         const [code, ink] = tour[l.i], a = w.land[code].at, on = clamp((ms - l.t - l.ms * .82) / 350), top = l.i === tour.length - 1;
-        if (!on) continue;
+        if (!on || !ink) continue;
         const shape = w.of[code]; c.globalAlpha = on * part * (top ? 1 : ms > l.until ? .5 : .72); c.fillStyle = ink; c.fill(shape, "evenodd"); c.globalAlpha = on * part; c.strokeStyle = top ? "#fff" : ink; c.lineWidth = 1.6 / k; c.stroke(shape);
         if (a[2] * k < 7) { c.beginPath(); c.arc(a[0], a[1], 7 / k, 0, 7); c.fill(); c.stroke(); }      // an island you'd hardly see
       } };
@@ -90,7 +90,7 @@ window.T2kWorld = (() => {
       light.addColorStop(0, "#000"); light.addColorStop(.86, "#000"); light.addColorStop(1, "transparent");
       x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = "destination-in"; x.fillStyle = light; x.fillRect(0, 0, W, H);
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(lit, 0, 0);
-      const stop = leg.i < tour.length - 1 && ms > leg.t + leg.ms * .82 && ms < leg.until, a = stop && w.land[tour[leg.i][0]].at;
+      const stop = leg.i < tour.length - 1 && tour[leg.i][1] && ms > leg.t + leg.ms * .82 && ms < leg.until, a = stop && w.land[tour[leg.i][0]].at;
       stop ? at(leg.i, X(a[0]), Math.max(Q(a[1]) - Math.max(7, a[3] * k), Q(a[1]) - R)) : at(-1);
     };
     const tell = () => { if (!told) { told = true; found(); } };

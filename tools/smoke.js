@@ -181,14 +181,14 @@ const JOBS = {
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
           if (leaf.matches(".aged")) {
             const box = $(".ages", leaf), rows = $(".rows", leaf), on = () => $$('.tens [aria-pressed="true"]', box).map((b) => b.dataset.ten).join(), was = on(), other = $$(".tens button:not(:disabled)", box).find((b) => b.dataset.ten !== was), ten = (li) => String(Math.floor($("em", li).textContent / 10) * 10);
-            const under = [...$$(".tens button:not(:disabled)", box), $("li.mine button", rows)].filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
+            const under = [...$$(".tens button:not(:disabled)", box), $("li.mine button", rows)].filter(Boolean).filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
             ok(`${where}: nothing lies on top of the decades and the list`, !under.length, () => under.map((el) => el.textContent).join(", "));
             ok(`${where}: the list is at your decade`, $$("li.mine", rows).length && $$("li.mine", rows).every((li) => ten(li) === was), was);
             if (other) {
-              click(other); await wait(700); const li = $("li.mine", rows), y = li.offsetTop - rows.scrollTop;
-              ok(`${where}: another decade`, on() === other.dataset.ten && ten(li) === on() && y > -2 && y < rows.clientHeight, () => `${on()} ${y}`);
-              rows.dispatchEvent(new Event("wheel")); rows.scrollTop = 0; await wait(150); if (rows.scrollHeight > rows.clientHeight + 90) ok(`${where}: the light follows the list`, on() === ten(rows.children[0]), on());
-              click(`.tens [data-ten="${was}"]`, box); await wait(500); ok(`${where}: and back`, on() === was);
+              click(other); await wait(400); const seen = $$("li", rows).filter((li) => li.offsetHeight);
+              ok(`${where}: another decade, and only its votes`, on() === other.dataset.ten && seen.length && seen.length === $$("li.mine", rows).length && seen.every((li) => ten(li) === on()), () => `${on()}: ${seen.map(ten)}`);
+              rows.scrollTop = 1e4; await wait(60); ok(`${where}: scrolling the list leaves the decade alone`, on() === other.dataset.ten, on());
+              click(`.tens [data-ten="${was}"]`, box); await wait(400); ok(`${where}: and back`, on() === was);
             }
           }
           const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
@@ -249,9 +249,9 @@ const JOBS = {
     const bar = () => $$(".nr, .tempo, .reset, .trying").some((el) => el.getClientRects().length), box = $("#leaves"), seen = new Set();
     ok("dev mode: the controls", bar()); click(".devs"); await wait(50); ok("and without it none, but the switch", !bar() && $(".devs").getClientRects().length); click(".devs"); ok("back again", bar());
     key(box, "ArrowDown"); await until("then the sound", () => $(".leaf.loud.in")); await until("which goes on by itself", () => $(".leaf.intro.in"), 12000);
-    key($("#leaves"), "End"); await until("the last page", () => $(".leaf.in .sum")); await wait(300); key($("#leaves"), "ArrowUp");      // the map comes just before it
-    await until("five countries, then the songs of the first", () => { const b = $(".spot.on b"); if (b) seen.add(b.textContent); return $(".leaf.world.pinned"); }, 25000);
-    same("counted down, without a number", [seen.size, [...seen].some((x) => /\d/.test(x))], [4, false]); ok("its list, without places", $$(".world .rows li").length > 0 && !$(".world .rows em"));
+    key($("#leaves"), "End"); await until("the last page", () => $(".leaf.in .sum")); await wait(1200); ok("the countries come right after your age", $(".world").previousElementSibling.matches(".aged")); $("#leaves").scrollTop = $(".world").offsetTop;
+    await until("the countries, then the songs of the first", () => { const b = $(".spot.on"); if (b) seen.add(b.innerText); return $(".leaf.world.pinned"); }, 25000);
+    ok("counted down, only those with votes", seen.size > 1 && seen.size < 5 && [...seen].every((x) => /\n[1-9]\d* stem/.test(x)), () => [...seen].join(" | ")); ok("its list, without places", $$(".world .rows li").length > 0 && !$(".world .rows em"));
   },
 
   // ---------------------------------------------------------------- turning the pages by hand: finger, wheel, dots, sideways

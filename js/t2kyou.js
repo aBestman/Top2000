@@ -297,6 +297,13 @@ window.T2kYou = (() => {
       return { aged: aged(f), kind: "Muzikale leeftijd", title: "Je muzikale leeftijd is...", value: String(f.year - f.age), unit: "jaar!", text: `De ${tens(d)}s zijn je favoriet`,
         list: (aged(f) ? [...f.dated] : f.dated.filter((s) => tenOf(s.y) === d)).sort((a, b) => (aged(f) ? b.y - a.y : a.y - b.y) || f.rank(a) - f.rank(b)).map((s) => [s, s.y]), song: fresh([...f.dated].sort((a, b) => far(a) - far(b) || f.rank(a) - f.rank(b))) };
     },
+    // The searchlight over the world (js/t2kworld.js) counts down your five countries: past number five and four quickly, longer at three and two. Fewer than five: chance picks
+    // the others, where the light only stands still for a moment, without a word or a colour.
+    (f) => {
+      const l = f.lands().slice(0, 5); if (!window.T2kWorld || !l.length) return null;
+      const more = ELSEWHERE.filter((c) => !l.some((x) => x[0] === c)).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => [c, 0]);
+      return { world: { top: [...l, ...more].slice(0, 5).map(([code, votes], i) => ({ code, votes, won: i < 3 && votes > 0, ink: !votes ? null : MEDALS[i] || "#b3262f", look: !votes ? 350 : [0, 2100, 1800][i] || 650, haste: !votes || i > 2 ? .55 : 1 })).reverse(), list: ranked(f, l[0][2]).map((s) => [s]) }, kind: "wereldkaart" };
+    },
     (f, fresh) => f.years.length > 2 && f.loyal.length > 0 && { title: "Trouw", value: num(f.loyal.length), text: `${f.loyal.length === 1 ? "nummer" : "nummers"} waar je elk jaar weer op stemt!`, list: ranked(f, f.loyal).map(at(f)), song: fresh(f.loyal, true) },
     (f) => { const s = f.shared[0]; return s.by.length > 1 && { kind: "klassieker", title: esc(s.t), value: `${s.by.length}/${f.group}`, text: "van jullie stemden ooit op dit nummer, een klassieker!",
       list: f.shared.slice(0, 5).map((x) => [x, `${x.by.length}/${f.group}`]), all: true, song: s }; },
@@ -305,12 +312,6 @@ window.T2kYou = (() => {
       if (f.pairs.length < 2) return null;
       const o = f.pairs.at(-1), s = fresh(f.theirs(o.name));
       return { title: "Smaken verschillen", value: esc(o.name), text: `Jullie hebben ${o.shared.length ? "bijna " : ""}niets gemeen!${s ? " Maar deze favoriet ken je vast!" : ""}`, song: s };
-    },
-    // The searchlight over the world (js/t2kworld.js) counts down your five countries. Fewer than five: chance picks the others, without votes and so without a colour.
-    (f) => {
-      const l = f.lands().slice(0, 5); if (!window.T2kWorld || !l.length) return null;
-      const more = ELSEWHERE.filter((c) => !l.some((x) => x[0] === c)).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => [c, 0]);
-      return { world: { top: [...l, ...more].slice(0, 5).map(([code, votes], i) => ({ code, votes, won: i < 3 && votes > 0, ink: !votes ? "#767b83" : MEDALS[i] || "#b3262f" })).reverse(), list: ranked(f, l[0][2]).map((s) => [s]) }, kind: "wereldkaart" };
     },
     // The last one: everything in short, over the cover of your number one.
     (f) => ({ kind: "in het kort", title: `Jouw ${f.year} in het kort`, value: esc(f.who.name), art: f.first[0], sum: [
@@ -371,8 +372,8 @@ window.T2kYou = (() => {
   }
   const laps = (f, s) => { const c = course(f, s); return `Laatste plek: ${num(c.p[c.n - 1])} in ${c.years[c.n - 1]}, in ${c.years[c.n]} uit de lijst`; };
   // The page .aged: your votes along a line. First the oldest: its cover, its year, its title. Then the line shoots up and slows down, and the newest
-  // comes the same way. Back down: a dot for each vote between them, and the decades. A light looks for the average year: how old you are, and that stays
-  // marked. Then it grows over your decade and the list comes. Any decade can be tapped, and scrolling the list moves the light along (pickTen()).
+  // comes the same way; the decades show as the line passes them. Back down: a dot for each vote between them. A light looks for the average year: how old you are, and that stays
+  // marked. Then it grows over your decade and the list comes. Any decade can be tapped, or slide along the line (choosing()): the list is always the votes of that one.
   // Fewer votes, or all of about the same year: a card like the others.
   const AGE = { ball: 300, line: 2100, hit: 3900, young: 3800, dots: 5500, down: 6900, lamp: 7300, still: 9900, best: 11300, list: 12000, all: 12800 }, BALL = 26, SWEEP = [[0, 0], [.42, 1], [.82, "over"], [1, "at"]];      // ms, each from the start; px; where the light is: 1 the newest
   const tenOf = (y) => Math.floor(y / 10) * 10, tens = (d) => `'${String(d).slice(2)}`;
@@ -397,31 +398,29 @@ window.T2kYou = (() => {
     box.now = d;
     for (const b of box.querySelectorAll(".tens button")) b.setAttribute("aria-pressed", Number(b.dataset.ten) === d);
     box.querySelectorAll(".lit circle").forEach((c, i) => c.classList.toggle("mine", tenOf(box.g.dots[i].s.y) === d));
-    for (const li of box.querySelectorAll(".rows li")) li.classList.toggle("mine", tenOf(Number(li.querySelector("em").textContent)) === d);
+    let n = 0; for (const li of box.querySelectorAll(".rows li")) { const mine = tenOf(Number(li.querySelector("em").textContent)) === d; li.classList.toggle("mine", mine); li.toggleAttribute("data-first", mine && !n++); }
     box.querySelector(".best .say").innerHTML = said(told.f, d);
   }
-  function pickTen(box, d, scroll) {                             // another decade: the light goes there, and the list too unless it's the list you're moving
-    if (!box.g || box.now === d) { if (!scroll) return; } else {
-      const [a0, a1] = box.band, [b0, b1] = bandOf(box.g, d), t0 = performance.now(), run = (box.run = (box.run || 0) + 1), quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      marked(box, d);
-      const step = (now) => { if (box.run !== run) return; const k = quick ? 1 : soft(part(now - t0, 0, 380)); box.band = [mid(a0, b0, k), mid(a1, b1, k)]; light(box, ...box.band, 16); if (k < 1) requestAnimationFrame(step); };
-      step(t0);
-    }
-    if (scroll) toTen(box, d, matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  function sized(box) {                                         // the list from its start, and whether there's more of it than you see
+    const rows = box.querySelector(".rows"); rows.scrollTop = 0;
+    rows.classList.toggle("long", rows.scrollHeight > rows.clientHeight + 4); rows.dispatchEvent(new Event("scroll"));
   }
-  function toTen(box, d, behavior) {
-    const rows = box.querySelector(".rows"), li = rows.querySelector("li.mine");
-    box.free = false; if (li) rows.scrollTo({ top: li.offsetTop, behavior });
+  function pickTen(box, d) {                                    // another decade: the light goes there, and the list is of that one
+    if (!box.g || box.now === d) return;
+    const [a0, a1] = box.band, [b0, b1] = bandOf(box.g, d), t0 = performance.now(), run = (box.run = (box.run || 0) + 1), quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    marked(box, d); sized(box);
+    if (!quick) box.querySelector(".rows").animate([{ opacity: 0 }, { opacity: 1 }], 260);
+    const step = (now) => { if (box.run !== run) return; const k = quick ? 1 : soft(part(now - t0, 0, 260)); box.band = [mid(a0, b0, k), mid(a1, b1, k)]; light(box, ...box.band, 16); if (k < 1) requestAnimationFrame(step); };
+    step(t0);
   }
-  function choosing(box) {                                      // the decades and the list of .aged
-    const rows = box.querySelector(".rows");
-    box.addEventListener("click", (e) => { const b = e.target.closest(".tens button"); if (b) pickTen(box, Number(b.dataset.ten), true); });
-    for (const t of ["pointerdown", "touchstart", "wheel", "keydown"]) rows.addEventListener(t, () => { box.free = true; }, { passive: true });
-    rows.addEventListener("scroll", () => {                     // the row it's about: the first one at the top, the last one at the end
-      if (!box.free || !box.closest(".aged").done) return;
-      const way = rows.scrollHeight - rows.clientHeight, at = rows.scrollTop + Math.max(0, Math.min(1, rows.scrollTop / way || 0)) * (rows.clientHeight - 2), li = [...rows.children].find((x) => x.offsetTop + x.offsetHeight > at);
-      if (li) pickTen(box, tenOf(Number(li.querySelector("em").textContent)));
-    }, { passive: true });
+  function choosing(box) {                                      // the decades of .aged: tap one, or slide along the line; that never turns the page
+    const bar = box.querySelector(".tens"); let on = false;
+    const at = (e) => { const y = e.clientY - box.getBoundingClientRect().top, far = (x) => Math.max(x.from - y, y - x.to, 0), x = box.g.decades.filter((x) => x.n).sort((a, b) => far(a) - far(b))[0]; pickTen(box, x.d); };
+    bar.addEventListener("pointerdown", (e) => { if (e.button) return; on = true; e.target.setPointerCapture(e.pointerId); at(e); });
+    bar.addEventListener("pointermove", (e) => { if (on) at(e); });
+    for (const t of ["pointerup", "pointercancel"]) bar.addEventListener(t, () => { on = false; });
+    for (const t of ["touchstart", "touchmove", "touchend"]) bar.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    bar.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !e.detail) pickTen(box, Number(b.dataset.ten)); });      // with the keys
   }
   function grows(leaf, ms) {                                    // the page after ms
     const box = leaf.querySelector(".ages"), f = told.f, H = box.clientHeight, W = box.clientWidth, tells = box.querySelector(".tells"), rows = box.querySelector(".rows");
@@ -432,23 +431,23 @@ window.T2kYou = (() => {
       const g = (box.g = ages(f, H)), dot = (d) => `<circle cx="${d.x}" cy="${d.y.toFixed(1)}" r="3.6"/>`, line = `<path class="line" d="M${g.X} ${H - BALL}V${BALL}" pathLength="1"/>`, at = g.y(f.age).toFixed(1);
       box.querySelector("svg").innerHTML = `<mask id="lamp" maskUnits="userSpaceOnUse" x="0" y="-8" width="110" height="${H + 16}"><rect fill="#fff"/></mask><rect class="glow"/>${g.decades.map((x) => `<path class="ten" d="M${g.X - 26} ${x.at.toFixed(1)}h16"/>`).join("")}<g class="dim">${line}${g.dots.map(dot).join("")}</g><g class="lit" mask="url(#lamp)">${line}${g.dots.map(dot).join("")}</g><g class="mean"><path d="M${g.X - 24} ${at}H${g.X + 25}"/><circle cx="${g.X}" cy="${at}" r="6"/></g>`;
       box.querySelector(".tens").innerHTML = g.decades.map((x) => `<button type="button" data-ten="${x.d}" aria-label="De jaren ${tens(x.d)}" style="top:${x.from.toFixed(1)}px;height:${(x.to - x.from).toFixed(1)}px"${x.n ? "" : " disabled"}><span style="top:${(x.at - x.from).toFixed(1)}px"${x.name ? "" : " hidden"}>${tens(x.d)}s</span></button>`).join("");
-      const say = box.querySelector(".best .say"), now = box.now ?? g.decade; say.style.minHeight = ""; marked(box, g.decade); say.style.minHeight = say.offsetHeight + "px"; marked(box, now);      // your favourite has the longest line: the list stays where it is
+      const say = box.querySelector(".best .say"), now = box.now ?? g.decade; say.style.minHeight = ""; marked(box, g.decade); say.style.minHeight = say.offsetHeight + "px";      // your favourite has the longest line: the list stays where it is
       const wide = getComputedStyle(tells).display === "grid", first = tells.querySelector(".first"), best = tells.querySelector(".best"), room = H - 4 * BALL - 20;      // the list: as many whole lines as there's room for
       rows.style.maxHeight = ""; const other = (wide ? 0 : first.offsetHeight) + best.offsetHeight - rows.offsetHeight;
-      rows.style.minHeight = 0; rows.style.maxHeight = `${44 * Math.max(1, Math.min(5, Math.floor((room - other) / 44)))}px`; rows.dispatchEvent(new Event("scroll"));
+      rows.style.minHeight = 0; rows.style.maxHeight = `${44 * Math.max(1, Math.min(5, Math.floor((room - other) / 44)))}px`; 
       const top = 2 * BALL + 10, down = (h) => Math.max(top, Math.min(H - top - h, g.y(f.age) - first.offsetHeight / 2));
-      box.from = down(first.offsetHeight); box.to = down(tells.offsetHeight); toTen(box, box.now, "auto");
+      box.from = down(first.offsetHeight); box.to = down(tells.offsetHeight); marked(box, now); sized(box);
     }
-    const g = box.g, el = (q, all) => (all ? box.querySelectorAll(q) : box.querySelector(q)), pop = (t) => { const x = part(ms, t, t + 280) - 1; return Math.max(0, 1 + 2.7 * x ** 3 + 1.7 * x ** 2); };
-    const up = 1 - (1 - part(ms, AGE.line, AGE.hit)) ** 4, when = (y) => mid(AGE.dots, AGE.down, Math.max(0, Math.min(1, (y - g.y(g.young.y)) / (g.y(g.old.y) - g.y(g.young.y)))));      // it shoots out and slows down; the dots: from the top down
+    const g = box.g, el = (q, all) => (all ? box.querySelectorAll(q) : box.querySelector(q)), pop = (t, c = 1.7, d = 280) => { const x = part(ms, t, t + d) - 1; return Math.max(0, 1 + (c + 1) * x ** 3 + c * x ** 2); };      // c: how far past its size
+    const up = 1 - (1 - part(ms, AGE.line, AGE.hit)) ** 4, when = (y) => mid(AGE.dots, AGE.down, Math.max(0, Math.min(1, (y - g.y(g.young.y)) / (g.y(g.old.y) - g.y(g.young.y)))));      // it shoots out and slows down, past the decades; the dots: from the top down
     for (const p of el(".line", true)) { p.style.strokeDasharray = 1; p.style.strokeDashoffset = 1 - up; p.style.visibility = up ? "" : "hidden"; }
-    const n = g.dots.length; el(".dim circle, .lit circle", true).forEach((c, i) => c.setAttribute("r", (3.6 * pop(when(g.dots[i % n].y))).toFixed(2)));
+    const n = g.dots.length; el(".dim circle, .lit circle", true).forEach((c, i) => c.setAttribute("r", (3.6 * pop(when(g.dots[i % n].y), 4, 380)).toFixed(2)));
     const quiet = 1 - .4 * part(ms, AGE.still, AGE.still + 400);
     for (const [q, t] of [["old", AGE.ball], ["young", AGE.young]]) {      // the cover, the year, the title: one after the other
       const x = soft(part(ms, t, t + 550)); el(`.ball.${q}`).style.opacity = x; el(`.ball.${q}`).style.scale = mid(.7, 1, x).toFixed(3);
       el(`.year.${q}`).style.opacity = part(ms, t + 550, t + 900) * quiet; el(`.vote.${q}`).style.opacity = part(ms, t + 1000, t + 1400) * quiet;
     }
-    const names = el(".tens span", true), marks = el(".ten", true); g.decades.forEach((x, i) => { const v = part(ms, when(x.at), when(x.at) + 350); names[i].style.opacity = v; marks[i].style.opacity = v * .45; });
+    const names = el(".tens span", true), marks = el(".ten", true); g.decades.forEach((x, i) => { const from = AGE.line + (1 - (1 - Math.min(1, (H - BALL - x.at) / (H - 2 * BALL))) ** .25) * (AGE.hit - AGE.line), v = part(ms, from, from + 350); names[i].style.opacity = v; marks[i].style.opacity = v * .45; });
     // The light: up over the line, back down, a bit past the year and to it. Then it grows over the decade.
     const t = part(ms, AGE.lamp, AGE.still), a = g.q(f.age), to = (v) => (v === "at" ? a : v === "over" ? Math.max(0, a - .07) : v), k = Math.max(1, SWEEP.findIndex(([x]) => t <= x)), [t0, v0] = SWEEP[k - 1], [t1, v1] = SWEEP[k];
     const at = mid(g.y(g.old.y), g.y(g.young.y), mid(to(v0), to(v1), soft((t - t0) / (t1 - t0)))), wide = soft(part(ms, AGE.best, AGE.best + 600)), [b0, b1] = bandOf(g, box.now), on = part(ms, AGE.lamp - 250, AGE.lamp + 150);
@@ -543,7 +542,7 @@ window.T2kYou = (() => {
   const kindOf = (c, pair) => (pair && c.wall ? "mozaïek" : c.sift ? "lijst gehaald" : c.chose ? COUNTRY[c.of] : c.spin ? YOURS[c.of] : c.kind || c.title);
   // The number of each page while we're building: always the same one, also when you don't get some of the pages before it. A new page goes in here
   // at its place (the one about the sound is 1b, so the others kept theirs). Without Spotify another page can stand in for one (second list); who didn't vote has a page without a number.
-  const ORDER = ["begin", "kalender", "mozaïek", "lijst gehaald", COUNTRY.up, YOURS.up, COUNTRY.entered, YOURS.entered, COUNTRY.down, YOURS.down, "you tried", "niet gehaald", "Muzikale leeftijd", "Trouw", "klassieker", "Muzikale match", "Smaken verschillen", "wereldkaart", "in het kort"];
+  const ORDER = ["begin", "kalender", "mozaïek", "lijst gehaald", COUNTRY.up, YOURS.up, COUNTRY.entered, YOURS.entered, COUNTRY.down, YOURS.down, "you tried", "niet gehaald", "Muzikale leeftijd", "wereldkaart", "Trouw", "klassieker", "Muzikale match", "Smaken verschillen", "in het kort"];
   const nrOf = (k) => (k === "geluid" ? "1b" : 0) || ORDER.indexOf({ Stemmen: "mozaïek", "In de lift": YOURS.up, Bergafwaarts: YOURS.down }[k] || k) + 1 || "–";
   function mark() {                                             // the speeds, on the pages and at the slider
     document.querySelectorAll(".leaf").forEach((l, i) => l.style.setProperty("--pace", pace(i)));
@@ -971,8 +970,8 @@ window.T2kYou = (() => {
   const sayHow = () => { const el = $("#spHow"); if (el) el.innerHTML = howText(); };
   let told = {};                                                // the story you're in: its facts, cards (chance picks their songs only once) and where you are
   let lamp = null;                                              // the searchlight that's on
-  const land = () => told.cards.find((c) => c.world).world, tour = () => land().top.map((x) => [x.code, x.ink]);      // { top: number five to one, list: the songs of the winner }
-  const gave = (c) => (c.votes ? telt(c.votes, "stem", "stemmen") : "geen stemmen");
+  const land = () => told.cards.find((c) => c.world).world, tour = () => land().top.map((x) => [x.code, x.ink, x.look, x.haste]);      // { top: number five to one, list: the songs of the winner }
+  const gave = (c) => telt(c.votes, "stem", "stemmen");
   function shine(leaf, how) {                                    // how: "end" as it ends
     if (how === "end" && lamp?.leaf === leaf) return lamp.end();
     lamp?.stop();
