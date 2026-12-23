@@ -314,6 +314,9 @@ const JOBS = {
     click("#along"); await until("and on again", () => now().kept >= now().plan, 8000);
     click($$(".cover [data-me]")[2]); await wait(50); ok("another name: the songs before are gone", now().kept <= 2, JSON.stringify(now()));
     await tab("t2k"); await wait(600); ok("out of Wrapped: nothing left", !now().playing && !now().kept && !now().kind, JSON.stringify(now()));
+    const { songs, byYear } = Engine.t2k.data(), [was, last] = [byYear.at(-2), byYear.at(-1)], step = (id) => was.indexOf(id) - last.indexOf(id), both = last.filter((id) => was.includes(id)).sort((a, b) => step(b) - step(a));
+    const country = [both[0], both.at(-1), last.find((id) => byYear.slice(0, -1).every((l) => !l.includes(id)))].map((id) => songs[id]);
+    ok("what the country chose this year has a clip (CHOSEN in js/t2kembed.js)", country.every((s) => T2kEmbed.clip(s)), () => country.filter((s) => !T2kEmbed.clip(s)).map((s) => `${s.a}|${s.t}`).join(", "));
     ok("nothing of Apple on the device", !Object.values(localStorage).join().includes("mzaf"));
   },
 

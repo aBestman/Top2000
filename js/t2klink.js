@@ -344,6 +344,15 @@ window.T2kLink = (() => {
       hooks.say(esc(tr.t), trouble(e, `Spotify couldn't ${was ? "pause" : "play"} it.`));
     } finally { b.disabled = false; soon(); }
   }
+  async function quiet() {                                      // Wrapped makes its own sound: what Spotify plays is paused, wherever that is. No Premium, or nothing playing: nothing happens
+    if (!linked()) return;
+    try {
+      if (!(await ask("me/player"))?.is_playing) return;
+      await ask("me/player/pause", { method: "PUT" });
+      if (now.track) now.track.playing = false;
+      soon();
+    } catch { /* then both play */ }
+  }
   async function play(s, b, auto) {
     const mine = auto ? turn : ++turn;
     const page = (uri) => (uri ? `https://open.spotify.com/track/${uri.split(":").pop()}` : `https://open.spotify.com/search/${encodeURIComponent(`${s.t} ${s.a}`)}`);
@@ -501,5 +510,5 @@ window.T2kLink = (() => {
   const whole = () => linked() && (sp.get().scope || "").split(" ").includes("streaming");
   const playIn = (id, uri, ms) => ask("me/player/play?device_id=" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ uris: [uri], position_ms: ms }) });
   const relink = () => login((linked() && sp.get().clientId) || CLIENT);
-  return { first, known, gate, start, whole, key: access, playIn, relink, look, came: () => came.size > 0, clip: (s) => clips.get(songKey(s)) || null, clipAt, clipped: () => clips.size > 0, play, hold, opened, along, sleeve, linked, settings: openSettings, rematch: () => hooks && rematch(), drawn: show };
+  return { first, known, gate, start, whole, key: access, playIn, quiet, relink, look, came: () => came.size > 0, clip: (s) => clips.get(songKey(s)) || null, clipAt, clipped: () => clips.size > 0, play, hold, opened, along, sleeve, linked, settings: openSettings, rematch: () => hooks && rematch(), drawn: show };
 })();

@@ -19,6 +19,16 @@
 window.T2kEmbed = (() => {
   const SPOTIFY = false;                                        // false: Apple's clips instead of the players of Spotify (which stay here, ready to go back to)
   const FIRST = "221/v4/1c/e6/56/1ce6567e-76dd-3ed7-9504-e705e410656e/mzaf_17519143145554883452";      // the clip of OPEN
+  // What the whole country chose ("Nederland koos...") is often on nobody's list, so it hasn't got its clip from there. Once a year: the new
+  // highest climber, faller and new one of the Top 2000 (previewUrl of itunes.apple.com/search).
+  const CHOSEN = {
+    "Marco Borsato|Zij": "221/v4/02/e8/83/02e8834d-afa4-3576-3c11-c228783ce1da/mzaf_14501557440906216744",
+    "Suzan & Freek|Lichtje branden": "221/v4/85/16/f4/8516f41e-9db0-f05e-2b19-87921824562c/mzaf_17805505780539189908",
+    "Queen|It's a Beautiful Day": "211/v4/bb/f4/52/bbf45264-ad1b-692c-6397-98a4bc8c58e2/mzaf_3311542360295017730",
+    "Youp van 't Hek|Flappie": "125/v4/c5/73/b7/c573b7f0-7dee-7c0b-40dc-cb32b49f77e8/mzaf_12831465107737761273",
+    "Sam Fender & Olivia Dean|Rein Me In": "221/v4/3d/26/22/3d262293-acae-a29a-cb4f-36e2e1562e66/mzaf_5775688282668792244",
+    "René Karst|Atje voor de sfeer": "221/v4/dd/00/9a/dd009a51-405e-dc37-0d75-4d8d0aa55600/mzaf_8829653170574847491",
+  };
   const OPEN = "spotify:track:3VTNVsTTu05dmTsVFrmGpK";          // the song of the calendar (OPEN in js/t2kyou.js), for everyone
   const forced = location.hostname === "localhost" && new URLSearchParams(location.search).has("embed");
   const INSTEAD = true;                                         // a trial: these players with Spotify linked too; false = then the Spotify app plays (T2kLink.along)
@@ -51,12 +61,29 @@ window.T2kEmbed = (() => {
   const AT_ONCE = 3, WAIT = 500, READY = 3;                     // clips fetched at the same time; ms before it starts (you may be tapping past the names); how many are unpacked (10 MB each)
   const RISE = .9, LOUD = .75;                                  // s: fading in, while the one before fades out; and how loud: two at a time have to fit
   let ctx = null, plan = [], started = false, soon = 0, cut = new AbortController();      // plan: the clips of this Wrapped, in order
+  // Whatever else is playing has to be quiet. Spotify linked: it's paused when the music starts (T2kLink.quiet). And on Android other apps only stop for a
+  // real player, not for the sound we make here: so a player with nothing in it plays along, and the phone does the rest. If that one is stopped by
+  // something else (a call, or you put Spotify on again), the clips stop too, until you touch the page.
+  let still = null, ours = true, away = false, asks = false;    // ours: we stopped it ourselves; away: something else did; asks: Spotify has been told
+  function alone(yes) {
+    ours = !yes;
+    if (!still && !navigator.audioSession) {                    // iPhone: arranged in wake()
+      if (!yes) return;
+      const N = 80000, b = new Uint8Array(44 + N).fill(128), v = new DataView(b.buffer), word = (at, t) => [...t].forEach((c, i) => (b[at + i] = c.charCodeAt(0)));      // ten seconds: shorter ones don't count
+      word(0, "RIFF"); v.setUint32(4, 36 + N, true); word(8, "WAVEfmt "); [[16, 4], [1, 2], [1, 2], [8000, 4], [8000, 4], [1, 2], [8, 2]].reduce((at, [x, n]) => (n === 4 ? v.setUint32(at, x, true) : v.setUint16(at, x, true), at + n), 16); word(36, "data"); v.setUint32(40, N, true);
+      still = new Audio(URL.createObjectURL(new Blob([b], { type: "audio/wav" }))); still.loop = true;
+      still.addEventListener("pause", () => { if (ours || !still.paused || !ctx) return; away = true; ctx.suspend(); });
+      still.addEventListener("play", () => { if (away) { away = false; wake(); } });      // on again with the buttons of the phone
+      if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: "Wrapped", artist: "Friends2000" });
+    }
+    if (yes) { if (!asks && ctx?.state === "running") { asks = true; T2kLink.quiet(); } if (still?.paused) still.play().catch(() => {}); } else { asks = false; still?.pause(); }
+  }
   const packed = new Map(), open = new Map();                   // address -> promise of the clip as it came; and unpacked
   function wake() {                                             // the browser wants this in a touch, the first time
     if (!ctx) {
       if (navigator.audioSession) navigator.audioSession.type = "playback";      // iPhone: also with the ringer off, like any music
       ctx = new AudioContext();
-      ctx.addEventListener("statechange", () => { if (kind === "apple" && player) sounds(ctx.state === "running" && player.on()); });
+      ctx.addEventListener("statechange", () => { if (kind === "apple" && player) { if (ctx.state === "running" && player.on()) alone(true); sounds(ctx.state === "running" && player.on()); } });
     }
     if (ctx.state !== "running") ctx.resume().catch(() => {});
     return ctx;
@@ -92,7 +119,7 @@ window.T2kEmbed = (() => {
       for (let i = 0; i < AT_ONCE; i++) one();
     }, WAIT);
   }
-  const clipOf = (s) => (s.opens ? T2kLink.clipAt(FIRST) : T2kLink.clip(s));
+  const clipOf = (s) => (s.opens ? T2kLink.clipAt(FIRST) : T2kLink.clip(s) || T2kLink.clipAt(CHOSEN[`${s.a}|${s.t}`]));
   async function clipsOfApple(first) {
     let uri = first, now = null, run = 0;
     const end = (x, s) => { if (!x) return; const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(0, t, s / 4); x.src.stop(t + s * 1.5); };
@@ -103,6 +130,7 @@ window.T2kEmbed = (() => {
       async play() {
         const mine = ++run, it = uri;
         let b;
+        if (away) return;                                       // until you touch the page
         wake();
         try { b = await unpack(it); } catch (e) { if (mine === run) loaded = null; if (e.name !== "AbortError") console.warn(e.message); return; }      // offline, or Apple took it away: what plays goes on
         if (mine !== run || !wanted || document.hidden) return;
@@ -110,14 +138,14 @@ window.T2kEmbed = (() => {
         const src = ctx.createBufferSource(), gain = ctx.createGain();
         src.buffer = b; src.loop = true; gain.gain.value = 0;   // you may stay longer than 30 seconds
         src.connect(gain).connect(ctx.destination); src.start();
-        now = { src, gain, uri: it }; rise(now); sounds(ctx.state === "running");
+        now = { src, gain, uri: it }; rise(now); alone(true); sounds(ctx.state === "running");
         const next = plan[plan.indexOf(it) + 1];
         if (next && started) unpack(next).catch(() => {});
       },
-      pause() { ++run; if (!now) return; if (document.hidden) ctx.suspend(); else { end(now, OUT / 1000); now = null; } sounds(false); },
-      resume() { if (now && now.uri === uri) { wake(); rise(now); } else this.play(); },
-      touch: wake,
-      close() { ++run; end(now, OUT / 1000); now = null; if (document.hidden) ctx?.suspend(); else setTimeout(() => { if (kind !== "apple") ctx?.suspend(); }, 1000); },
+      pause() { ++run; alone(false); if (!now) return; if (document.hidden) ctx.suspend(); else { end(now, OUT / 1000); now = null; } sounds(false); },
+      resume() { if (away) return; if (now && now.uri === uri) { wake(); alone(true); rise(now); } else this.play(); },
+      touch() { const back = away; away = false; wake(); if (now) alone(true); if (back && now?.uri !== uri) this.play(); },
+      close() { ++run; alone(false); away = false; end(now, OUT / 1000); now = null; if (document.hidden) ctx?.suspend(); else setTimeout(() => { if (kind !== "apple") ctx?.suspend(); }, 1000); },
     };
   }
 
@@ -262,5 +290,5 @@ window.T2kEmbed = (() => {
   });
   const again = () => { failed = ""; drop(); };                 // try whole songs once more
   const now = () => ({ kind, playing, loaded, kept: packed.size, plan: plan.length });      // for tools/smoke.js
-  return { on, card, ahead, now, stop, how, again };
+  return { on, card, ahead, clip: (s) => clipOf(s), now, stop, how, again };
 })();
