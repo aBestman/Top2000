@@ -52,10 +52,13 @@ window.T2kLink = (() => {
     return snap;
   }
   // The list, and what came with it from Spotify: by song name, so the same song in the Top 2000 has it too. Others are looked up.
-  const came = new Map();
+  const came = new Map(), clips = new Map();
+  const CLIP = /^\d+\/v\d+(\/[0-9a-f]{2}){3}\/[0-9a-f-]{36}\/mzaf_\d+$/;      // what a list keeps of the address of Apple's clip: the part that differs
+  const clipAt = (x) => (CLIP.test(x) ? `https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview${x}.plus.aac.p.m4a` : null);
   function listed(x) {
     const list = Engine.t2k.own(x);
-    came.clear(); sleeves.clear();
+    came.clear(); sleeves.clear(); clips.clear();
+    for (const s of [...list.songs, ...list.extra]) { const u = clipAt(s.clip?.[0]); if (u) clips.set(songKey(s), u); }
     for (const s of [...list.songs, ...list.extra]) if (s.spotify) came.set(songKey(s), { uri: "spotify:track:" + s.spotify[0], cover: s.spotify[1] && "https://i.scdn.co/image/" + s.spotify[1] });
     return list;
   }
@@ -65,7 +68,7 @@ window.T2kLink = (() => {
       for (const s of songs) for (const [who, years] of s.v) for (const year of years) {
         const k = who + "|" + year;
         if (!by.has(k)) by.set(k, { who, year, tracks: [] });
-        by.get(k).tracks.push([s.a, s.t, 0, s.s?.[0], s.s?.[1], s.x]);
+        by.get(k).tracks.push([s.a, s.t, 0, s.s?.[0], s.s?.[1], s.x, s.p]);
       }
       return [...by.values()];
     };                                                          // snap.more: other years, only for someone's own numbers
@@ -498,5 +501,5 @@ window.T2kLink = (() => {
   const whole = () => linked() && (sp.get().scope || "").split(" ").includes("streaming");
   const playIn = (id, uri, ms) => ask("me/player/play?device_id=" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ uris: [uri], position_ms: ms }) });
   const relink = () => login((linked() && sp.get().clientId) || CLIENT);
-  return { first, known, gate, start, whole, key: access, playIn, relink, look, came: () => came.size > 0, play, hold, opened, along, sleeve, linked, settings: openSettings, rematch: () => hooks && rematch(), drawn: show };
+  return { first, known, gate, start, whole, key: access, playIn, relink, look, came: () => came.size > 0, clip: (s) => clips.get(songKey(s)) || null, clipAt, clipped: () => clips.size > 0, play, hold, opened, along, sleeve, linked, settings: openSettings, rematch: () => hooks && rematch(), drawn: show };
 })();

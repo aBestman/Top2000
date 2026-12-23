@@ -1,5 +1,8 @@
 // Music in Wrapped: each page puts its song in a player that nobody sees and it plays along by itself, if "Spotify speelt mee"
-// is on. There are two players, both from Spotify:
+// (or "Muziek speelt mee") is on. For now that's Apple's clips (SPOTIFY = false): apple(), 30 seconds of each song, no login, for everybody
+// whose list came with their addresses. The songs of the Wrapped you're looking at are fetched while the first page moves (ahead()) and
+// kept in memory only: gone when you pick another name or year, leave Wrapped or close the page. Nothing is stored on the device.
+// A list without those addresses still plays by Spotify. With SPOTIFY = true everything is as before; there are two players for that:
 // - whole(): the Web Playback SDK, for who linked Spotify with Premium (and said yes to "streaming"). Whole songs, also on a
 //   phone, and it has a volume: one song fades out, the next one fades in. (On an iPhone a page can't set the volume: no fade.)
 // - clips(): the embedded player, for everybody else. No login needed, samples of 30 seconds and no volume. On a phone it never
@@ -14,10 +17,13 @@
 // - You can't see what plays, so it's quiet as soon as you leave Wrapped or the browser, and goes on when you're back.
 // ?embed=1 on localhost: clips() even with Spotify linked.
 window.T2kEmbed = (() => {
+  const SPOTIFY = false;                                        // false: Apple's clips instead of the players of Spotify (which stay here, ready to go back to)
+  const FIRST = "221/v4/1c/e6/56/1ce6567e-76dd-3ed7-9504-e705e410656e/mzaf_17519143145554883452";      // the clip of OPEN
   const OPEN = "spotify:track:3VTNVsTTu05dmTsVFrmGpK";          // the song of the calendar (OPEN in js/t2kyou.js), for everyone
   const forced = location.hostname === "localhost" && new URLSearchParams(location.search).has("embed");
   const INSTEAD = true;                                         // a trial: these players with Spotify linked too; false = then the Spotify app plays (T2kLink.along)
-  const on = () => forced || (T2kLink.linked() ? INSTEAD : T2kLink.came());      // the link still finds the songs and covers
+  const apple = () => !SPOTIFY && !forced && T2kLink.clipped();
+  const on = () => forced || apple() || (T2kLink.linked() ? INSTEAD : T2kLink.came());      // the link still finds the songs and covers
   const REFUSED = 6000;                                         // ms without a sound: the browser wants a tap in the player
   const FROM = 45000;                                           // whole songs start here (ms), past the intro; the one of the calendar at the beginning
   const OUT = 450, IN = 1100;                                   // ms: fading
@@ -27,7 +33,7 @@ window.T2kEmbed = (() => {
   let heard = false, asked = false;                             // there has been music; the player has shown itself
   let failed = "";                                              // why whole() can't: "premium", "guest", "browser", "again"
   const can = () => !forced && !failed && T2kLink.whole();
-  const how = () => (can() ? "whole" : failed || (T2kLink.linked() ? "again" : "clips"));
+  const how = () => (apple() ? "apple" : can() ? "whole" : failed || (T2kLink.linked() ? "again" : "clips"));
   const script = (src, ready) => new Promise((done, no) => {
     window[ready] = done;
     const s = document.createElement("script");
@@ -41,7 +47,81 @@ window.T2kEmbed = (() => {
     if (!wanted || document.hidden) player?.pause();            // it only started after you left
   }
 
-  // ---------------------------------------------------------------- the two players: { loadUri, play, pause, resume, close }
+  // ---------------------------------------------------------------- Apple's clips
+  const AT_ONCE = 3, WAIT = 500, READY = 3;                     // clips fetched at the same time; ms before it starts (you may be tapping past the names); how many are unpacked (10 MB each)
+  const RISE = .9, LOUD = .75;                                  // s: fading in, while the one before fades out; and how loud: two at a time have to fit
+  let ctx = null, plan = [], started = false, soon = 0, cut = new AbortController();      // plan: the clips of this Wrapped, in order
+  const packed = new Map(), open = new Map();                   // address -> promise of the clip as it came; and unpacked
+  function wake() {                                             // the browser wants this in a touch, the first time
+    if (!ctx) {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";      // iPhone: also with the ringer off, like any music
+      ctx = new AudioContext();
+      ctx.addEventListener("statechange", () => { if (kind === "apple" && player) sounds(ctx.state === "running" && player.on()); });
+    }
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    return ctx;
+  }
+  function get(url) {
+    if (!packed.has(url)) {
+      const p = fetch(url, { signal: cut.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" }).then((r) => { if (!r.ok) throw new Error(`Apple ${r.status}`); return r.arrayBuffer(); });
+      packed.set(url, p);
+      p.catch(() => { if (packed.get(url) === p) packed.delete(url); });
+    }
+    return packed.get(url);
+  }
+  function unpack(url) {
+    const p = open.get(url) || get(url).then((b) => ctx.decodeAudioData(b.slice(0)));
+    open.delete(url); open.set(url, p);                         // the last one used at the end
+    p.catch(() => { if (open.get(url) === p) open.delete(url); });
+    while (open.size > READY) open.delete(open.keys().next().value);
+    return p;
+  }
+  function empty() { clearTimeout(soon); cut.abort(); cut = new AbortController(); packed.clear(); open.clear(); started = false; }
+  function ahead(songs) {                                       // the songs of the Wrapped on screen, in the order you'll hear them
+    if (!apple()) return;
+    const next = [...new Set(songs.map(clipOf).filter(Boolean))];
+    if (next.join() === plan.join()) return;
+    empty(); plan = next;
+  }
+  function fetchAll() {
+    if (started || !plan.length) return;
+    started = true; clearTimeout(soon);
+    soon = setTimeout(() => {
+      const todo = [...plan], mine = cut;
+      const one = async () => { while (todo.length && mine === cut) await get(todo.shift()).catch(() => {}); };      // one that doesn't come: tried again at its page
+      for (let i = 0; i < AT_ONCE; i++) one();
+    }, WAIT);
+  }
+  const clipOf = (s) => (s.opens ? T2kLink.clipAt(FIRST) : T2kLink.clip(s));
+  async function clipsOfApple(first) {
+    let uri = first, now = null, run = 0;
+    const end = (x, s) => { if (!x) return; const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(0, t, s / 4); x.src.stop(t + s * 1.5); };
+    const rise = (x) => { const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(LOUD, t, RISE / 4); };
+    return {
+      on: () => Boolean(now),
+      loadUri(u) { uri = u; },
+      async play() {
+        const mine = ++run, it = uri;
+        let b;
+        wake();
+        try { b = await unpack(it); } catch (e) { if (mine === run) loaded = null; if (e.name !== "AbortError") console.warn(e.message); return; }      // offline, or Apple took it away: what plays goes on
+        if (mine !== run || !wanted || document.hidden) return;
+        end(now, OUT / 1000);
+        const src = ctx.createBufferSource(), gain = ctx.createGain();
+        src.buffer = b; src.loop = true; gain.gain.value = 0;   // you may stay longer than 30 seconds
+        src.connect(gain).connect(ctx.destination); src.start();
+        now = { src, gain, uri: it }; rise(now); sounds(ctx.state === "running");
+        const next = plan[plan.indexOf(it) + 1];
+        if (next && started) unpack(next).catch(() => {});
+      },
+      pause() { ++run; if (!now) return; if (document.hidden) ctx.suspend(); else { end(now, OUT / 1000); now = null; } sounds(false); },
+      resume() { if (now && now.uri === uri) { wake(); rise(now); } else this.play(); },
+      touch: wake,
+      close() { ++run; end(now, OUT / 1000); now = null; if (document.hidden) ctx?.suspend(); else setTimeout(() => { if (kind !== "apple") ctx?.suspend(); }, 1000); },
+    };
+  }
+
+  // ---------------------------------------------------------------- Spotify's two players: { loadUri, play, pause, resume, close }
   async function clips(uri) {
     dock = document.createElement("div");
     dock.className = "dock"; dock.innerHTML = "<small>Tik op ▶ voor muziek</small><div></div>";
@@ -121,13 +201,13 @@ window.T2kEmbed = (() => {
 
   // ---------------------------------------------------------------- which one, and what it has to do
   function make(uri) {
-    const k = can() ? "whole" : "clips";
+    const k = apple() ? "apple" : can() ? "whole" : "clips";
     if (making && kind !== k) drop();                           // linked, or unlinked, in the meantime
     if (making) return making;
     kind = k;
-    const mine = (making = (k === "whole" ? whole : clips)(uri).then((c) => { if (making !== mine) { c.close(); throw new Error("late"); } player = c; loaded = uri; return c; }, (e) => {
+    const mine = (making = ({ apple: clipsOfApple, whole, clips })[k](uri).then((c) => { if (making !== mine) { c.close(); throw new Error("late"); } player = c; loaded = uri; return c; }, (e) => {
       if (making !== mine) throw e;
-      if (k === "clips") { drop(); throw e; }
+      if (k !== "whole") { drop(); throw e; }
       fail(e.message); drop();
       return make(uri);
     }));
@@ -153,11 +233,12 @@ window.T2kEmbed = (() => {
     const mine = ++turn;
     if (!plays()) return;
     if (dock) ask(false);
-    if (!s) return void make(OPEN).catch((e) => console.warn(e));      // on the cover already, so that the calendar starts with music
+    if (apple()) fetchAll();
+    if (!s) return void make(apple() ? T2kLink.clipAt(FIRST) : OPEN).catch((e) => console.warn(e));      // on the cover already, so that the calendar starts with music
     await new Promise((r) => setTimeout(r, 350));               // passing by: don't load it
     if (mine !== turn) return;
     try {
-      const uri = s.opens ? OPEN : await T2kLink.look(s);
+      const uri = apple() ? clipOf(s) : s.opens ? OPEN : await T2kLink.look(s);
       if (mine !== turn || !uri) return;
       await make(uri);
       if (mine !== turn || (uri === loaded && playing && wanted)) return;
@@ -171,13 +252,15 @@ window.T2kEmbed = (() => {
     if (dock) ask(false);
     if (wanted) player?.pause();
     wanted = resume = false;
+    if (kind === "apple") { drop(); empty(); }                 // nothing is kept once you're gone
   }
   // The first touch, when a page was already waiting for it. Not after that: a song that's over stays over.
-  for (const t of ["pointerup", "touchend", "keydown"]) addEventListener(t, () => { if (!heard) player?.touch?.(); if (wanted && !heard) setTimeout(() => { if (!heard) go(); }); }, { passive: true });
+  for (const t of ["pointerup", "touchend", "keydown"]) addEventListener(t, () => { if (!heard || (kind === "apple" && wanted && ctx?.state !== "running")) player?.touch?.(); if (wanted && !heard) setTimeout(() => { if (!heard) go(); }); }, { passive: true });
   document.addEventListener("visibilitychange", () => {
     if (!wanted || !player) return;
     if (document.hidden) { resume = playing || !heard; clearTimeout(timer); player.pause(); } else if (resume) { resume = false; go(heard); }
   });
   const again = () => { failed = ""; drop(); };                 // try whole songs once more
-  return { on, card, stop, how, again };
+  const now = () => ({ kind, playing, loaded, kept: packed.size, plan: plan.length });      // for tools/smoke.js
+  return { on, card, ahead, now, stop, how, again };
 })();

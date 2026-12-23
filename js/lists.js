@@ -215,7 +215,7 @@
   };
 
   // Your own list from vote lists, in the same shape as the Top 2000 (data()), so a page can show either one.
-  // { name, people, lists: [{ who, year, tracks: [[artist, title, free, Spotify id, cover, not in the Top 2000 (looked at by hand)], …] }] } (the last four may be left out; people: Engine.people(names)): one vote per song per list. The edition of a year counts all
+  // { name, people, lists: [{ who, year, tracks: [[artist, title, free, Spotify id, cover, not in the Top 2000 (looked at by hand), Apple's clip], …] }] } (the last five may be left out; people: Engine.people(names)): one vote per song per list. The edition of a year counts all
   // votes up to and including that year. Most votes first; equal votes like ballot() in top2000-tools/page/shares.js: the order of
   // that year's Top 2000, then the best position ever, then the title.
   // more: lists of other years that only count for that person's own numbers (js/t2kyou.js), never for this list. They come back
@@ -224,12 +224,13 @@
     const R = T2K.data, ix = t2kIndex(), years = [...new Set(lists.map((l) => l.year))].sort((a, b) => a - b), byKey = new Map();
     for (const l of lists) {
       const seen = new Set();
-      for (const [a, t, , track, cover, no] of l.tracks) {
+      for (const [a, t, , track, cover, no, clip] of l.tracks) {
         const hit = no ? null : findTyped(ix, a, t), key = hit ? hit.id : foldArtist(a) + "|" + titleKeys(t)[0];
         if (seen.has(key)) continue;
         seen.add(key);
         if (!byKey.has(key)) byKey.set(key, { a: hit ? hit.a : a, t: hit ? hit.t : t, y: hit ? hit.y : null, real: hit, votes: years.map(() => 0), by: new Map() });
         if (track) byKey.get(key).spotify ||= [track, cover];
+        if (clip) byKey.get(key).clip ||= clip;
         years.forEach((y, yi) => { if (l.year <= y) byKey.get(key).votes[yi]++; });
         const by = byKey.get(key).by;
         by.has(l.who) ? by.get(l.who).push(l.year) : by.set(l.who, [l.year]);
@@ -238,18 +239,19 @@
     const apart = new Map(), own = new Map(), keys = [...byKey.keys()];
     for (const l of more) {
       const mine = own.get(l.who) || own.set(l.who, new Map()).get(l.who), seen = new Set();
-      for (const [a, t, , track, cover, no] of l.tracks) {
+      for (const [a, t, , track, cover, no, clip] of l.tracks) {
         const hit = no ? null : findTyped(ix, a, t), key = hit ? hit.id : foldArtist(a) + "|" + titleKeys(t)[0];
         if (seen.has(key)) continue;
         seen.add(key);
         if (!byKey.has(key) && !apart.has(key)) apart.set(key, { a: hit ? hit.a : a, t: hit ? hit.t : t, y: hit ? hit.y : null, real: hit });
         if (track) (byKey.get(key) || apart.get(key)).spotify ||= [track, cover];
+        if (clip) (byKey.get(key) || apart.get(key)).clip ||= clip;
         mine.has(key) ? mine.get(key).push(l.year) : mine.set(key, [l.year]);
       }
     }
     const idOf = new Map([...keys, ...apart.keys()].map((k, i) => [k, i]));
     const extra = [...apart.values()].map((s, i) => ({ ...s, id: keys.length + i, p: years.map(() => 0), by: [] }));
-    const songs = [...byKey.values()].map((s, id) => ({ id, a: s.a, t: s.t, y: s.y, p: years.map(() => 0), votes: s.votes, real: s.real, by: s.by, spotify: s.spotify }));
+    const songs = [...byKey.values()].map((s, id) => ({ id, a: s.a, t: s.t, y: s.y, p: years.map(() => 0), votes: s.votes, real: s.real, by: s.by, spotify: s.spotify, clip: s.clip }));
     const byYear = years.map((y, yi) => {
       const ri = R.years.findLastIndex((x) => x <= y), now = (s) => (s.real ? s.real.p[ri] || 1e5 : 1e6), best = (s) => (s.real ? Math.min(...s.real.p.filter(Boolean)) : 1e6);
       const list = songs.filter((s) => s.votes[yi]).sort((a, b) => b.votes[yi] - a.votes[yi] || now(a) - now(b) || best(a) - best(b) || a.t.localeCompare(b.t));

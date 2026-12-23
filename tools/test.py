@@ -24,6 +24,7 @@ JOBS = {
     "editions": ("editions", {}, "phone", {}),
     "tabs": ("tabs", {}, "phone", {}),
     "gate": ("gate", {}, "phone", {"host": "127.0.0.1"}),
+    "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),
     "hands": ("hands", {}, "phone", {"link": True}),
     "offline": ("offline", {}, "phone", {"host": "127.0.0.1", "alone": True}),
@@ -65,11 +66,11 @@ def made_up():
 
 
 def with_ids(tracks):
-    """Every third song hasn't got an address, as in a real list. (22 characters, like Spotify's, but none of theirs.)"""
+    """Every third song hasn't got an address, as in a real list. (22 characters, like Spotify's, but none of theirs.) Every fourth hasn't got a clip at Apple."""
     out = []
     for t in tracks:
         n = zlib.crc32("|".join(t[:2]).encode())
-        out.append([*t[:2], 0, f"test{n:018d}", f"ab67616d0000b273{n:024x}"] if n % 3 else list(t[:2]))
+        out.append([*t[:2], 0, *((f"test{n:018d}", f"ab67616d0000b273{n:024x}") if n % 3 else (None, None)), None, [f"221/v4/00/00/00/00000000-0000-0000-0000-{n:012x}/mzaf_{n}", n] if n % 4 else None])
     return out
 
 
@@ -85,6 +86,9 @@ def cover(name):
     row = b"\0" + bytes((60 + n % 160, 60 + (n >> 8) % 160, 60 + (n >> 16) % 160)) * size
     chunk = lambda k, b: struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(row * size)) + chunk(b"IEND", b"")
+
+
+QUIET = b"RIFF" + struct.pack("<I", 36 + 32000) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 16000, 2, 16) + b"data" + struct.pack("<I", 32000) + bytes(32000)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -166,6 +170,9 @@ class Browser:
         if url.startswith("https://i.scdn.co/image/"):
             return self.send("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=200, body=base64.b64encode(cover(url.rsplit("/", 1)[1])).decode(),
                              responseHeaders=[{"name": "Content-Type", "value": "image/png"}, {"name": "Access-Control-Allow-Origin", "value": "*"}])
+        if url.startswith("https://audio-ssl.itunes.apple.com/"):      # a clip: two seconds of nothing
+            return self.send("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=200, body=base64.b64encode(QUIET).decode(),
+                             responseHeaders=[{"name": "Content-Type", "value": "audio/wav"}, {"name": "Access-Control-Allow-Origin", "value": "*"}])
         self.outside.append(p["request"]["method"] + " " + url.split("?")[0])
         self.send("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=204, responseHeaders=[{"name": "Access-Control-Allow-Origin", "value": "*"}, {"name": "Access-Control-Allow-Headers", "value": "*"}, {"name": "Access-Control-Allow-Methods", "value": "*"}])
     def send(self, method, wait=None, **params):

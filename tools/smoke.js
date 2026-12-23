@@ -281,6 +281,23 @@ const JOBS = {
     key(box, "End"); await wait(1500); key(box, "ArrowUp"); await wait(900); await frames("the searchlight", 4000);
   },
 
+  // ---------------------------------------------------------------- the music: Apple's clips, fetched during the first page and gone afterwards
+  async music() {
+    const now = () => T2kEmbed.now(), box = () => $("#leaves"), page = async (n) => { box().scrollTop = $$(".leaf")[n].offsetTop; await wait(900); };
+    localStorage["t2k-story-sound"] = "1"; await tab("story"); await until("Wrapped", () => $(".cover [data-me]")); ok("nothing fetched before a name", now().kept <= 1, JSON.stringify(now()));
+    click(".cover [data-me]"); await wait(100); ok("it says where the clips come from", /iTunes/.test($("#spHow").textContent), $("#spHow").textContent);
+    await until("the songs of this Wrapped", () => now().plan > 2 && now().kept >= now().plan, 8000);
+    await page(1); await until("the calendar has music", () => now().playing, 5000); const first = now().loaded;
+    const all = $$(".leaf").map((l, i) => [i, l]).filter(([, l]) => l.querySelector("[data-tune]")); let other = 0;
+    for (const [i] of all.slice(0, 4)) { await page(i); if (now().loaded !== first && now().playing) other++; }
+    ok("other pages have songs of their own", other > 0, String(other)); ok("no player of Spotify", !window.Spotify && !window.SpotifyIframeApi && !$(".dock"));
+    await page(0); click("#along"); await wait(600); ok("the sound off: silent and empty", !now().playing && !now().kept, JSON.stringify(now()));
+    click("#along"); await until("and on again", () => now().kept >= now().plan, 8000);
+    click($$(".cover [data-me]")[2]); await wait(50); ok("another name: the songs before are gone", now().kept <= 2, JSON.stringify(now()));
+    await tab("t2k"); await wait(600); ok("out of Wrapped: nothing left", !now().playing && !now().kept && !now().kind, JSON.stringify(now()));
+    ok("nothing of Apple on the device", !Object.values(localStorage).join().includes("mzaf"));
+  },
+
   // ---------------------------------------------------------------- the password: a list that's encrypted here, as the tools do it
   async gate({ shots }) {
     const PASS = "throwaway-test-pass", enc = new TextEncoder(), b64 = (u) => btoa(String.fromCharCode(...u));

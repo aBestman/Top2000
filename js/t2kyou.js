@@ -854,6 +854,7 @@ window.T2kYou = (() => {
   const TRIAL = true;                                           // Wrapped is still an experiment: on every page the speed, once more and all over
   // Below the switch at the names: what you hear, and what to do for whole songs.
   const HOW = {
+    apple: ["Je hoort fragmenten, met dank aan iTunes."],
     whole: ["Je hoort hele nummers via jouw Spotify Premium."],
     again: ["Nu hoor je fragmenten. Hele nummers met Premium? Log nog één keer in.", "Hele nummers aanzetten", "data-relink"],
     clips: ["Nu hoor je fragmenten. Met Spotify Premium hoor je hele nummers.", "Koppel Spotify", "id=\"joinSp\""],
@@ -901,7 +902,7 @@ window.T2kYou = (() => {
     const all = who ? [...new Set([latest, f.year, ...other])].sort((a, b) => b - a) : [];
     const editions = all.length < 2 ? "" : `<div class="editions" role="group" aria-label="Welk jaar?">${all.map((y) => `<button type="button" class="hit chip${y === f.year ? " on" : ""}" data-wrapped="${go(y)}" aria-pressed="${y === f.year}">${y}</button>`).join("")}</div>`;      // the latest first
     const cover = `<section class="leaf cover"><div><p>${who ? esc(hooks.lists().own.name) : "Wrapped"}</p>${big(who ? esc(who.name) : "Wie?")}${picker(who, "Wie ben je?")}${editions}
-      ${!who ? "" : on ? `<label class="switch"><span>Spotify speelt mee</span><input type="checkbox" role="switch" id="along"${sound() ? " checked" : ""}></label><div id="spHow">${howText()}</div>` : `<button type="button" class="do" id="joinSp">Koppel Spotify</button><small class="hint">om je nummers onderweg te horen</small>`}${TRIAL && chosen() ? `<div class="end"><button type="button" class="small" data-speeds>Kopieer snelheden</button></div>` : ""}</div>${who ? `<i class="swipe" aria-hidden="true"></i>` : ""}</section>`;
+      ${!who ? "" : on ? `<label class="switch"><span>${T2kEmbed.how() === "apple" ? "Muziek" : "Spotify"} speelt mee</span><input type="checkbox" role="switch" id="along"${sound() ? " checked" : ""}></label><div id="spHow">${howText()}</div>` : `<button type="button" class="do" id="joinSp">Koppel Spotify</button><small class="hint">om je nummers onderweg te horen</small>`}${TRIAL && chosen() ? `<div class="end"><button type="button" class="small" data-speeds>Kopieer snelheden</button></div>` : ""}</div>${who ? `<i class="swipe" aria-hidden="true"></i>` : ""}</section>`;
     const years = `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">${y}</button>`).join("")}</div>`;
     const skip = `<section class="leaf skip"><div><h3>Maar jij hebt helaas niet gestemd...</h3><h3>Volgend jaar beter?</h3>${other.length ? `<p>Zie hier je Wrapped van andere jaren</p>${years}` : ""}</div></section>`;      // instead of all the cards
     const tune = (s) => s ? `<i class="tune" data-tune="${s.id}" hidden></i>` : "";      // the song that plays along; nothing to see
@@ -991,6 +992,10 @@ window.T2kYou = (() => {
         if (!scrub) arrive(i);
       }
     }, { root: $("#leaves"), threshold: 0.6 });
+    T2kEmbed.ahead(who && !skipped ? leaves.flatMap((l) => {      // the songs of this Wrapped in the order you'll hear them (js/t2kembed.js)
+      const t = l.querySelector("[data-tune]"), its = t && song(t.dataset.tune);
+      return l.matches(".intro") ? [opening()] : l.matches(".chose") ? [acts[leaves.indexOf(l) - leaves.indexOf($(".mosaic"))]?.theirs, its] : [its];
+    }).filter(Boolean) : []);
     if (dots.length) scrubBy($(".dotsv"), arrive);
     if ($(".intro")) place($(".intro"), 0);
     for (const i of told.seen) if (leaves[i]) { calm(i); if (leaves[i].matches(".mosaic")) popUp(leaves[i]); }

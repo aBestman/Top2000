@@ -44,7 +44,7 @@ Pictures are the same every time: no animations and the same "chance" for every 
 4. Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
 
 ## The lists
-A list is `{ v, cipher, iv, data }` in `lists/<id>.json`: songs with who voted in which year, Top 2000 facts and Spotify links, encrypted with a
+A list is `{ v, cipher, iv, data }` in `lists/<id>.json`: songs with who voted in which year, Top 2000 facts and Spotify and Apple links, encrypted with a
 password. One PBKDF2-SHA256 step (600k, fixed salt) gives 64 bytes: a hash of the first half is the file name, the second half the AES-GCM
 key. So **each password opens its own list**, and the file names give nothing away. `shareKey()` in the tools' page/shares.js and in js/t2klink.js must stay the same, salt included. Taking a list offline = removing its file.
 For testing: `py -I top2000-tools/test_site.py` (in the ScrobblerStudio folder, or "friends2000" in its launch.json) shows this folder at http://localhost:8771/,
@@ -73,6 +73,12 @@ with a pretend Spotify link, so the covers, the mosaic and the wheel are there; 
   (pages) only show it, so something new is one entry there. The page opens on Wrapped when nothing is in the address; the lists say `list=t2k` or `list=own`. Who you are is kept on the device (`t2k-me`). Wrapped plays its songs in a player that nobody sees (js/t2kembed.js), for now with a link too (`INSTEAD`; false = in the Spotify app): whole songs with fades by the Web Playback SDK for who linked with Premium and the permission "streaming", otherwise samples of 30 seconds by the embedded player (never more than that on a phone; `HOW` in js/t2kyou.js says at the names what you hear and what to do), if the list came with Spotify's addresses (`t2k-story-sound` = "0": not) (which years count on which card: above `STORY`). `facts(who, year)` gives the list as it was in that year (only the votes up to then); Wrapped can show any year the voter voted in (`wrapped`), and someone who didn't vote in the latest year gets the cover, the calendar and a page (`skip`) with the way to an earlier year. Matches go by songs in common first, then by share; Wrapped's `pairs` only compare that year's lists. `picture()` draws a card as a 1080 × 1920 image to share; it reads the card itself, so a change in the design (glass.css) may need one there too. Wrapped shows the songs' covers
   (`T2kLink.sleeve()`, never stored). On Stats, `votes()` draws the ring and its list (`FATES`: rising, new, back, unchanged, dropping, out, wildcard; `cut` = what's chosen), `about()` what unfolds under a song;
   `lines()` puts buttons in lines that fill the width (the names here, the badges of both lists). Tabs in general: `ORDER`, `slide()` and `look()` in js/t2klist.js.
+- **The music of Wrapped** (js/t2kembed.js): for now Apple's 30-second clips (`SPOTIFY = false`), for whoever has a list that came with their
+  addresses (`p` of a song: the part of the address that differs, Apple's id of the song, its store unless that's NL; `clipAt()` in js/t2klink.js). They
+  come from the tools' music database (`vb.clips()`: the sure ones and those chosen by hand) when a list is made. `ahead()` gets the songs of the
+  Wrapped on screen; they're fetched after half a second, three at a time, and kept in memory only: gone at another name or year, with the sound off, or when you leave Wrapped.
+  Apple's terms: streaming only, to promote the song, with a credit; holding them in memory beforehand is stretching that. `SPOTIFY = true`
+  gives back the players of Spotify described above; a list without clips still uses those. Test: `py -I tools/test.py music`.
 - **The password screen** (`gate()` in js/t2klink.js, in Dutch): for who has no list on the device; then straight to Wrapped. "Alleen de Top 2000 bekijken"
   goes on without one. To see it while building open the page at 127.0.0.1 instead of localhost (there the test list is always open).
 - **The original look** (share.js, with Stemmers and Vergelijk, Dutch and English) was taken out on 2026-12-23: it's in the first commit here, 4f9fe2a.
