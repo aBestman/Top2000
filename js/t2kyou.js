@@ -293,7 +293,7 @@ window.T2kYou = (() => {
     (f, fresh) => {
       if (!f.age) return null;
       const d = f.fav[0], far = (s) => Math.abs(s.y - f.age);
-      return { title: "Muzikale leeftijd", value: String(f.year - f.age), text: `De gemiddelde leeftijd van je stemmen. De jaren '${String(d).slice(2)} zijn je favoriet met ${telt(f.fav[1], "stem", "stemmen")}.`,
+      return { aged: aged(f), title: "Muzikale leeftijd", value: String(f.year - f.age), text: `De gemiddelde leeftijd van je stemmen. De jaren '${String(d).slice(2)} zijn je favoriet met ${telt(f.fav[1], "stem", "stemmen")}.`,
         list: f.dated.filter((s) => Math.floor(s.y / 10) * 10 === d).sort((a, b) => a.y - b.y || f.rank(a) - f.rank(b)).map((s) => [s, s.y]), song: fresh([...f.dated].sort((a, b) => far(a) - far(b) || f.rank(a) - f.rank(b))) };
     },
     (f, fresh) => f.years.length > 2 && f.loyal.length > 0 && { title: "Trouw", value: num(f.loyal.length), text: `${f.loyal.length === 1 ? "nummer" : "nummers"} waar je elk jaar weer op stemt!`, list: ranked(f, f.loyal).map(at(f)), song: fresh(f.loyal, true) },
@@ -353,7 +353,7 @@ window.T2kYou = (() => {
   // Where it all goes in a box of W by H: the dot at X, a year GAP wide, the edge of the list at y(1).
   const chart = (W, H) => ({ X: W * .54, GAP: Math.max(58, Math.min(76, W * .16)), y: (v) => 9 + (v / 1.3) * (H - 42), axis: H - 7 });
   const trace = (c, { GAP, y }) => Array.from({ length: c.n * 24 + 1 }, (_, i) => [(i / 24) * GAP, y(c.at(i / 24))]);
-  function draws(leaf, ms) {                                    // the chart after ms on its way
+  function graphs(leaf, ms) {                                   // the chart after ms on its way
     const box = leaf.querySelector(".graph"), W = box.clientWidth, H = box.clientHeight, c = (box.course ??= course(told.f, song(leaf.dataset.cover))), g = chart(W, H), edge = g.y(1);
     if (box.size !== `${W} ${H}`) {
       box.size = `${W} ${H}`;
@@ -369,10 +369,51 @@ window.T2kYou = (() => {
     return ms >= c.all;
   }
   const laps = (f, s) => { const c = course(f, s); return `Laatste plek: ${num(c.p[c.n - 1])} in ${c.years[c.n - 1]}, in ${c.years[c.n]} uit de lijst`; };
+  // The page .aged: your votes along a line, the oldest song at the bottom and the newest at the top. It shoots up, a light goes over it and
+  // stops at the average year: how old you are. Then the light grows over your decade, and its songs come up. Fewer votes, or all of about the same year: a card like the others.
+  const AGE = { ball: 200, line: 700, hit: 1450, lamp: 2100, still: 5100, best: 6700, list: 7500, all: 8300 }, BALL = 26, SWEEP = [[0, 1], [.4, 0], [.82, "over"], [1, "at"]];      // ms, each from the start; px; where the light is: 1 the newest
+  const aged = (f) => f.dated.length > 4 && Math.max(...f.dated.map((s) => s.y)) - Math.min(...f.dated.map((s) => s.y)) >= 10;
+  function ages(f, H) {                                         // where it all goes in a height of H: { y(year), dots: [{ s, x, y, q }], q: how far up }
+    const all = [...f.dated].sort((a, b) => a.y - b.y || f.rank(a) - f.rank(b)), old = all[0], young = all.filter((s) => s.y === all.at(-1).y)[0], X = 34, low = H - 2 * BALL - 14, high = 2 * BALL + 14;
+    const q = (year) => (year - old.y) / (young.y - old.y), y = (year) => low - q(year) * (low - high), dots = [];
+    for (const s of all) {
+      if (s === old || s === young) continue;
+      const at = y(s.y), x = [0, 9, -9, 18, -18, 27, -27].find((dx) => !dots.some((d) => Math.hypot(d.x - X - dx, d.y - at) < 8.6)) ?? 0;      // the same year: beside each other
+      dots.push({ s, x: X + x, y: at, q: q(s.y) });
+    }
+    return { old, young, X, y, q, dots, decade: f.fav[0] };
+  }
+  const bandOf = (g) => [Math.max(g.y(g.decade + 9) - 9, g.y(g.young.y) - 9), Math.min(g.y(g.decade) + 9, g.y(g.old.y) + 9)];      // your decade on the line: [top, bottom]
+  function grows(leaf, ms) {                                    // the page after ms
+    const box = leaf.querySelector(".ages"), f = told.f, H = box.clientHeight, W = box.clientWidth, tells = box.querySelector(".tells"), rows = box.querySelector(".rows");
+    if (!H) return false;
+    if (box.size !== `${W} ${H}`) {
+      box.size = `${W} ${H}`; const g = (box.g = ages(f, H)), dot = (d) => `<circle cx="${d.x}" cy="${d.y.toFixed(1)}" r="3.6"${Math.floor(d.s.y / 10) * 10 === g.decade ? ' class="mine"' : ""}/>`, line = `<path d="M${g.X} ${H - BALL}V${BALL}" pathLength="1"/>`;
+      box.querySelector("svg").innerHTML = `<mask id="lamp" maskUnits="userSpaceOnUse" x="0" y="0" width="90" height="${H}"><rect fill="#fff"/></mask><rect class="glow"/><g class="dim">${line}${g.dots.map(dot).join("")}</g><g class="lit" mask="url(#lamp)">${line}${g.dots.map(dot).join("")}</g>`;
+      const wide = getComputedStyle(tells).display === "grid", first = tells.querySelector(".first"), best = tells.querySelector(".best"), room = H - 4 * BALL - 20;      // the list: as many whole lines as there's room for
+      rows.style.maxHeight = ""; const other = (wide ? 0 : first.offsetHeight) + best.offsetHeight - rows.offsetHeight;
+      rows.style.minHeight = 0; rows.style.maxHeight = `${44 * Math.max(1, Math.min(5, Math.floor((room - other) / 44)))}px`; rows.dispatchEvent(new Event("scroll"));
+      const top = 2 * BALL + 10, down = (h) => Math.max(top, Math.min(H - top - h, g.y(f.age) - first.offsetHeight / 2));
+      box.from = down(first.offsetHeight); box.to = down(tells.offsetHeight);
+    }
+    const g = box.g, el = (q, all) => (all ? box.querySelectorAll(q) : box.querySelector(q)), pop = (t) => { const x = part(ms, t, t + 280) - 1; return Math.max(0, 1 + 2.7 * x ** 3 + 1.7 * x ** 2); };
+    const up = 1 - (1 - part(ms, AGE.line, AGE.hit)) ** 3, when = (q) => AGE.line + (1 - (1 - q) ** (1 / 3)) * (AGE.hit - AGE.line);
+    for (const p of el("path", true)) { p.style.strokeDasharray = 1; p.style.strokeDashoffset = 1 - up; }
+    const n = g.dots.length; el("circle", true).forEach((c, i) => c.setAttribute("r", (3.6 * pop(when(.08 + .84 * g.dots[i % n].q))).toFixed(2)));
+    for (const [q, t] of [["old", AGE.ball], ["young", AGE.hit - 60]]) { el(`.ball.${q}`).style.scale = pop(t).toFixed(3); el(`.vote.${q}`).style.opacity = part(ms, t + 150, t + 500) * (1 - .4 * part(ms, AGE.still, AGE.still + 400)); }
+    // The light: down over the line, back up, a bit past the year and to it. Then it grows over the decade.
+    const t = part(ms, AGE.lamp, AGE.still), a = g.q(f.age), to = (v) => (v === "at" ? a : v === "over" ? Math.min(1, a + .07) : v), k = Math.max(1, SWEEP.findIndex(([x]) => t <= x)), [t0, v0] = SWEEP[k - 1], [t1, v1] = SWEEP[k];
+    const at = mid(g.y(g.old.y), g.y(g.young.y), mid(to(v0), to(v1), soft((t - t0) / (t1 - t0)))), wide = soft(part(ms, AGE.best, AGE.best + 600)), [b0, b1] = bandOf(g), y0 = mid(at - 32, b0, wide), y1 = mid(at + 32, b1, wide), on = part(ms, AGE.lamp - 250, AGE.lamp + 150);
+    for (const r of [el("mask rect"), el(".glow")]) for (const [key, v] of Object.entries({ x: g.X - 32, y: y0, width: 64, height: Math.max(12, y1 - y0), rx: mid(32, 16, wide) })) r.setAttribute(key, typeof v === "number" ? v.toFixed(1) : v);
+    el(".glow").style.opacity = on; el(".lit").style.opacity = on; el(".dim").style.opacity = 1 - .68 * on; box.classList.toggle("decade", ms >= AGE.best);
+    const tell = soft(part(ms, AGE.still - 100, AGE.still + 450)), list = soft(part(ms, AGE.list, AGE.list + 700)), rise = soft(part(ms, AGE.best, AGE.list)), first = el(".first"), best = el(".best");
+    tells.style.translate = `0 ${mid(box.from, box.to, rise).toFixed(1)}px`; first.style.opacity = tell; first.style.scale = mid(.8, 1, tell); best.style.opacity = list; best.style.visibility = list ? "" : "hidden"; best.style.translate = `0 ${((1 - list) * 14).toFixed(1)}px`;
+    return (leaf.done = ms >= AGE.all);
+  }
   let falling = null;                                           // the page where it's on its way
   function falls(leaf) {
     if (falling === leaf) return;
-    falling = leaf;
+    falling = leaf; const draws = leaf.matches(".aged") ? grows : graphs;
     if (leaf.matches(".calm") || matchMedia("(prefers-reduced-motion: reduce)").matches) { draws(leaf, 1e6); return; }
     let ms = -WAIT, before = performance.now();
     const step = (now) => {
@@ -437,6 +478,7 @@ window.T2kYou = (() => {
     if (Object.values(YOURS).includes(k)) return [(i === told.at && $(".stage")?.wheel?.stop) || 5200, PEEKS];
     if (k === "niet gehaald") return [0, missing(f.nearly.slice(0, BARS)).all];
     if (k === "wereldkaart") return [0, T2kWorld.lasts(tour())];
+    if (k === "Muzikale leeftijd" && aged(f)) return [0, WAIT + AGE.all];
     if (k === "you tried") return [0, WAIT + course(f, tried(f)).all];
     return [0, 1200];
   }
@@ -900,7 +942,7 @@ window.T2kYou = (() => {
   }
   // The colour of each page: black, red or dark red (.t-black, .t-red, .t-wine), never the same twice in a row. Some have their own (TONE); the
   // pages that share the stage aren't in here: the covers are on black, the wheel on dark red (glass.css).
-  const TONE = (c) => (c.tried || c.world ? "black" : c.missed ? "wine" : null), TONES = ["red", "black", "wine"];
+  const TONE = (c) => (c.tried || c.world || c.aged ? "black" : c.missed ? "wine" : null), TONES = ["red", "black", "wine"];
   function tones(cards, before) {
     let last = before, k = 0;
     for (const [i, c] of cards.entries()) {
@@ -911,9 +953,9 @@ window.T2kYou = (() => {
   }
   // The first page asks who you are; which year comes up a bit later. While we're choosing there are a few ways to answer (WAYS).
   const WAYS = { rad: "Rad", plaat: "Plaat", biljet: "Stembiljet", knoppen: "Knoppen" };
-  let landing = "rad", asked = "", reelAt = null;               // asked: for whom the year is on the screen already; reelAt: where the reel is, counted in names
+  let landing = "rad", asked = "", reelAt = null, disk = null;               // asked: for whom the year is on the screen already; reelAt: where the reel is, counted in names; disk: where the record is drawn, and its speed
   function choose(name) { localStorage.setItem(ME, name); wrapped = null; draw(); }
-  const STEP = 28, PULL = 110;                                  // the record: degrees from one name to the next, and px you drag for it
+  const PULL = 110;                                             // the record: px you drag from one name to the next
   function asks(who) {
     const all = voters(hooks.lists().own), on = (p) => p.name === who?.name, b = (p, more = "") => `<button type="button" data-me="${esc(p.name)}" aria-pressed="${on(p)}"${more}><span>${esc(p.name)}</span></button>`, begin = who ? "" : `<li class="none"><b>Draai...</b></li>`;
     if (landing === "rad") return `<div class="reel drum" role="group" aria-label="Wie ben je?"><ul>${begin}${all.map((p) => `<li>${b(p)}</li>`).join("")}</ul></div>`;
@@ -925,11 +967,46 @@ window.T2kYou = (() => {
   function reel(el, who) {                                      // (what bends is inside the lines: the browser snaps to where the lines themselves are)
     const drum = el.matches(".drum"), items = [...el.querySelectorAll("li")], off = who ? 0 : 1, last = items.length - 1, now = who ? items.findIndex((l) => l.firstChild.dataset.me === who.name) : 0, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const step = () => (drum ? items[0].offsetHeight : PULL), at = () => (drum ? el.scrollTop : el.scrollLeft) / step(), to = (i, behavior = "instant") => el.scrollTo({ [drum ? "top" : "left"]: i * step(), behavior });
-    let touching = false, timer = 0, near = -1;
+    let touching = false, timer = 0, near = -1, grooves = [], tall = 0;
+    // The names of the record lie along its grooves, each a bit further in than the one before: grooves = [{ r: how far from the middle, a: degrees }].
+    const press = () => {
+      const R = el.querySelector("ul").offsetWidth / 2, rim = 58, deep = Math.min(30, (el.clientHeight * .84 - 22 - rim) / Math.max(1, last - off)); let a = 0;
+      tall = el.clientHeight;
+      grooves = items.map((l, k) => {
+        const r = R - rim - Math.max(0, k - off) * deep, up = R - r; if (k) a += (138 / r) * 180 / Math.PI;      // 138: px from one name to the next, along the groove
+        const box = l.firstChild, name = box.dataset.me ?? box.textContent; box.style.top = `${up - 36}px`;
+        box.innerHTML = `<svg viewBox="0 0 130 48" aria-hidden="true"><path id="groove${k}" d="M${65 - r} ${36 + r}a${r} ${r} 0 0 1 ${2 * r} 0"/><text><textPath href="#groove${k}" startOffset="50%">${esc(name)}</textPath></text></svg>`;
+        if (box.dataset.me) box.setAttribute("aria-label", name);
+        const text = box.querySelector("text"), wide = text.getComputedTextLength() / parseFloat(getComputedStyle(text).fontSize);      // in ems; a long one gets smaller
+        text.style.setProperty("--most", `${(Math.min(210, 1.5 * r) / wide).toFixed(1)}px`); text.style.setProperty("--less", `${(125 / wide).toFixed(1)}px`);
+        return { r, a, up };
+      });
+      const from = grooves[off].a; for (const g of grooves) g.a -= from;      // the first name is straight up and in the first groove, also when "Draai..." is before it: so nothing jumps once that's gone
+      const lines = grooves.slice(off).map(({ r }) => { const y = r + (deep + 19) / 2; return `transparent ${y - 1}px, rgba(0, 0, 0, .55) ${y}px ${y + 1}px, transparent ${y + 2}px`; }).reverse();      // 19: how high the letters are; as much room above them as below
+      el.querySelector("ul").style.setProperty("--lines", `radial-gradient(circle, ${lines.join()})`);
+    };
+    // The record holds on to a name a little: it turns slowly near one and faster in between, and swings a bit past it before it lies still.
+    let swings = false, then = 0;
+    const put = () => {
+      const x = disk.x + off, u = Math.max(0, Math.min(last, x)), p = grooves[Math.floor(u)], q = grooves[Math.ceil(u)], on = (k) => p[k] + (q[k] - p[k]) * (u % 1), over = (x - u) * 25;      // over: past the first or the last one
+      el.querySelector("ul").style.rotate = `${(-on("a") - over).toFixed(2)}deg`; el.style.setProperty("--in", `${on("up").toFixed(1)}px`);      // the needle goes in with them
+      items.forEach((l, k) => { l.style.rotate = `${grooves[k].a.toFixed(2)}deg`; l.style.opacity = Math.max(0, 1 - Math.abs(k - x) * .3).toFixed(2); });
+    };
+    const swing = (now) => {
+      if (!el.isConnected) return;
+      const x = at() - off, d = x - Math.round(x), aim = x - (.75 * Math.sin(2 * Math.PI * d)) / (2 * Math.PI);
+      for (let ms = Math.min(50, now - then); ms > 0; ms -= 4) { const t = Math.min(4, ms) / 1000; disk.v += ((aim - disk.x) * 700 - disk.v * 17) * t; disk.x += disk.v * t; }      // a spring
+      then = now;
+      if (Math.abs(aim - disk.x) < .001 && Math.abs(disk.v) < .01) { disk = { x: aim, v: 0 }; swings = false; } else requestAnimationFrame(swing);
+      put();
+    };
     const show = () => {
       const x = at(), i = Math.max(0, Math.min(last, Math.round(x)));
       if (drum) items.forEach((l, k) => { const a = Math.max(-85, Math.min(85, (k - x) * 25)), r = a * Math.PI / 180, h = step(); l.firstChild.style.transform = `translateY(${(2.35 * h * Math.sin(r) - (k - x) * h).toFixed(1)}px) perspective(600px) rotateX(${(-a).toFixed(1)}deg)`; l.style.opacity = Math.max(0, Math.cos(r) ** 2.2).toFixed(2); });
-      else { el.querySelector("ul").style.rotate = `${(-x * STEP).toFixed(2)}deg`; items.forEach((l, k) => { l.style.rotate = `${k * STEP}deg`; l.style.opacity = Math.max(0, 1 - Math.abs(k - x) * .42).toFixed(2); }); }
+      else {
+        if (tall !== el.clientHeight) press();
+        if (still || !disk) { disk = { x: x - off, v: 0 }; put(); } else if (!swings) { swings = true; then = performance.now(); requestAnimationFrame(swing); }
+      }
       if (i !== near) { if (near >= 0 && touching && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(6); items.forEach((l, k) => l.classList.toggle("at", k === i)); near = i; }
       reelAt = x - off;
     };
@@ -939,9 +1016,10 @@ window.T2kYou = (() => {
       if (Math.abs(at() - near) < .1 && name && name !== who?.name) choose(name);
     };
     const later = () => { clearTimeout(timer); timer = setTimeout(stop, 160); };
-    const was = reelAt; to(was === null ? now : was + off); show();
+    const was = reelAt; if (was === null) disk = null; to(was === null ? now : was + off); show(); if (!drum && disk) put();
     if (was !== null && who && Math.abs(was - now) > .02) to(now, still ? "instant" : "smooth");      // you tapped a name: it turns to it
     el.addEventListener("scroll", () => { show(); later(); }, { passive: true });
+    if (!drum) new ResizeObserver(() => { if (el.isConnected && tall !== el.clientHeight) show(); }).observe(el);
     for (const t of ["pointerdown", "touchstart", "touchmove", "touchend", "wheel"]) el.addEventListener(t, (e) => {      // it's the reel that turns, not the page
       e.stopPropagation(); if (t === "touchstart") touching = true; if (t === "touchend") { touching = e.touches.length > 0; later(); }
       if (t === "wheel" && !drum && !e.deltaX) el.scrollBy({ left: Math.sign(e.deltaY) * PULL, behavior: "smooth" });
@@ -982,9 +1060,14 @@ window.T2kYou = (() => {
     const globe = () => {
       return `<section class="leaf world"><canvas aria-hidden="true"></canvas><aside class="spot" aria-live="polite"></aside><div><p class="name"><span>Welk land is jouw favoriet?</span></p><div class="home" aria-live="polite"><strong></strong><p style="--ink:${land().top.at(-1).ink}"><span></span></p></div>${slab(land().list)}</div></section>`;
     };
+    const age = ({ title, value, text, list, quiet, song: s }) => {
+      const { old, young } = ages(f, 600), [one, two] = text.split(/(?<=\.) /), vote = (x, at) => `<i class="ball ${at}" data-own="${x.id}"></i><p class="vote ${at}"><b>${esc(x.t)}</b><small>${esc(x.a)}</small></p>`;
+      return `<section class="leaf aged"><div><p class="name"><span>${title}</span><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button></p>
+      <div class="ages"><svg aria-hidden="true"></svg>${vote(young, "young")}${vote(old, "old")}<div class="tells"><div class="first"><small>${f.age}</small><h2>${value}</h2><p class="say">${one}</p></div><div class="best"><p class="say">${two}</p>${slab(list)}</div></div></div></div>${tune(quiet ? null : s)}</section>`;
+    };
     const slab = (list, all, s) => `<div class="slab"><ul class="rows${all ? " all" : ""}"${all ? "" : ' tabindex="0"'}>${list.map(([x, r]) => `<li><button type="button" class="srow${x === s ? " on" : ""}" data-own="${x.id}"><span><b>${esc(x.t)}</b> <small>${esc(x.a)}</small></span>${r ? `<em>${r}</em>` : ""}</button></li>`).join("")}</ul></div>`;
     const leaf = ({ title, value, unit, text, list, all, sum, art, quiet, song: s }) => `<section class="leaf"${s || art ? ` data-cover="${(s || art).id}"` : ""}><div><p class="name"><span>${title}</span>${sum ? "" : `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`}</p>${big(value, unit)}${text ? `<p class="say">${text}</p>` : ""}${sum ? `<div class="slab"><ul class="rows sum" tabindex="0">${sum.map(([k, v]) => `<li><span>${k}</span><em>${v}</em></li>`).join("")}</ul></div><div class="end"><button type="button" class="do" data-share>${SHARE}Delen</button><button type="button" class="small" data-again>Opnieuw</button></div>${other.length ? `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">Jouw ${y}</button>`).join("")}</div>` : ""}` : ""}${list ? slab(list, all, s) : ""}</div>${tune(quiet ? null : s)}</section>`;
-    $("#extra").innerHTML = `<div class="story${on ? " dressed" : ""}" id="leaves" tabindex="0" aria-label="Wrapped, veeg omhoog voor de volgende pagina">${cover}${who && on ? loud : ""}${who ? calendar(f.year) : ""}${skipped ? skip : ""}${pair ? walled(acts, tune) : ""}${list.slice(acts.length).map((c) => (c.tried ? fallen(c) : c.missed ? missed(c) : c.world ? globe() : leaf(c)).replace('class="leaf', `class="leaf t-${c.tone}`)).join("")}</div>${who ? `<div class="dotsv" aria-hidden="true">${"<i></i>".repeat(told.kinds.length)}</div>` : ""}${who ? `<i class="swipe goon" aria-hidden="true"></i><i class="fills" aria-hidden="true"><b></b></i>` : ""}${TRIAL && who ? `<b class="nr" aria-hidden="true"></b><div class="waits" role="group" aria-label="Autoplay van deze slide"><label><input type="checkbox">Autoplay</label><input type="range" min="0.5" max="15" step="0.5" aria-label="Autoplay in seconden"><b></b><button type="button" data-lock aria-label="Slide op slot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg></button></div>` : ""}${TRIAL && who ? `<div class="tempo" role="group" aria-label="Snelheid van de animaties"><button type="button" data-scale="page">Slide <b></b></button><button type="button" data-scale="all">Alles <b></b></button><input type="range" min="1" max="10" step="0.1" aria-label="Snelheid"></div><button type="button" class="reset replay" data-replay aria-label="Speel deze pagina opnieuw af" title="Speel deze pagina opnieuw af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" class="reset" data-again aria-label="Terug naar het begin" title="Terug naar het begin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 6.2M4 5.5V11h5.5"/></svg></button>` : ""}`;
+    $("#extra").innerHTML = `<div class="story${on ? " dressed" : ""}" id="leaves" tabindex="0" aria-label="Wrapped, veeg omhoog voor de volgende pagina">${cover}${who && on ? loud : ""}${who ? calendar(f.year) : ""}${skipped ? skip : ""}${pair ? walled(acts, tune) : ""}${list.slice(acts.length).map((c) => (c.tried ? fallen(c) : c.missed ? missed(c) : c.aged ? age(c) : c.world ? globe() : leaf(c)).replace('class="leaf', `class="leaf t-${c.tone}`)).join("")}</div>${who ? `<div class="dotsv" aria-hidden="true">${"<i></i>".repeat(told.kinds.length)}</div>` : ""}${who ? `<i class="swipe goon" aria-hidden="true"></i><i class="fills" aria-hidden="true"><b></b></i>` : ""}${TRIAL && who ? `<b class="nr" aria-hidden="true"></b><div class="waits" role="group" aria-label="Autoplay van deze slide"><label><input type="checkbox">Autoplay</label><input type="range" min="0.5" max="15" step="0.5" aria-label="Autoplay in seconden"><b></b><button type="button" data-lock aria-label="Slide op slot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg></button></div>` : ""}${TRIAL && who ? `<div class="tempo" role="group" aria-label="Snelheid van de animaties"><button type="button" data-scale="page">Slide <b></b></button><button type="button" data-scale="all">Alles <b></b></button><input type="range" min="1" max="10" step="0.1" aria-label="Snelheid"></div><button type="button" class="reset replay" data-replay aria-label="Speel deze pagina opnieuw af" title="Speel deze pagina opnieuw af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" class="reset" data-again aria-label="Terug naar het begin" title="Terug naar het begin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 6.2M4 5.5V11h5.5"/></svg></button>` : ""}`;
     if (TRIAL) $("#extra").insertAdjacentHTML("beforeend", `<button type="button" class="devs" role="switch" aria-label="Dev-modus" title="Dev-modus"><i></i></button>`);
     showDev();
     for (const el of document.querySelectorAll(".tempo, .waits")) el.addEventListener("pointerdown", (e) => e.stopPropagation());      // no swipe to another tab
@@ -996,7 +1079,7 @@ window.T2kYou = (() => {
     const calm = (i) => {
       const l = leaves[i]; l.classList.add("calm");
       if (l.matches(".intro")) place(l, END); else if (l.matches(".mosaic")) stage.classList.add("calm"); else if (l.matches(".made") && l.previousElementSibling.up) sifted(stage);
-      else if (l.matches(".tried")) draws(l, 1e6); else if (l.matches(".world")) shine(l, "end");
+      else if (l.matches(".tried")) graphs(l, 1e6); else if (l.matches(".aged")) grows(l, 1e6); else if (l.matches(".world")) shine(l, "end");
     };      // as it ends, also while it slides in
     const arrive = (i) => {
       if (here === i) return;
@@ -1007,7 +1090,7 @@ window.T2kYou = (() => {
       if ($(".nr")) $(".nr").textContent = nrOf(told.kinds[i]);
       const leaf = leaves[i], cal = leaf.matches(".intro");
       for (const l of leaves.slice(i, i + 3)) dress(l);         // this one and the two to come
-      falling = null; if (leaf.matches(".tried")) falls(leaf);
+      falling = null; if (leaf.matches(".tried, .aged")) falls(leaf);
       if (leaf.matches(".world")) { if (lamp?.leaf !== leaf) shine(leaf); } else if (lamp && !lamp.done) { lamp.stop(); lamp = null; }
       intro = null; if (cal) roll(leaf);
       sifting = null; if (stage) listed(stage, false);
@@ -1027,7 +1110,7 @@ window.T2kYou = (() => {
     const by = () => (auto && here > 0 && leaves[here + 1] ? Math.max(0, 1000 * waitOf(told.kinds?.[here])) : 0);
     const rest = () => { idle = 0; urge(false); if (from) fill(0); }, touched = () => { free = performance.now() + QUIET; rest(); };
     const shown = (l) => (l.matches(".cover") ? false : l.matches(".intro") ? Boolean(l.done) : l.matches(".mosaic") ? l.popped !== undefined && performance.now() > l.popped
-      : l.matches(".made") ? stage.matches(".asked") && Boolean(stage.querySelector(".wall").answer) : l.matches(".chose") ? Boolean(stage.wheel?.told) : l.matches(".spin") ? stage.matches(".calls:not(.listed)") : l.matches(".tried") ? Boolean(l.done) : l.matches(".world") ? Boolean(lamp?.done) : l.matches(".missed") ? performance.now() - since > missing(told.f.nearly.slice(0, BARS)).all / pace() : performance.now() - since > 1200 / pace());
+      : l.matches(".made") ? stage.matches(".asked") && Boolean(stage.querySelector(".wall").answer) : l.matches(".chose") ? Boolean(stage.wheel?.told) : l.matches(".spin") ? stage.matches(".calls:not(.listed)") : l.matches(".tried, .aged") ? Boolean(l.done) : l.matches(".world") ? Boolean(lamp?.done) : l.matches(".missed") ? performance.now() - since > missing(told.f.nearly.slice(0, BARS)).all / pace() : performance.now() - since > 1200 / pace());
     clearInterval(waiting);
     waiting = setInterval(() => {
       if (!leaves[0].isConnected) return clearInterval(waiting);
@@ -1086,6 +1169,10 @@ window.T2kYou = (() => {
         const img = new Image(); img.crossOrigin = "anonymous"; img.alt = ""; img.src = url;
         await img.decode(); b.prepend(img);
       }).catch(() => {});
+    }
+    for (const b of leaf.querySelectorAll(".ball:not(.has)")) {  // the oldest and the newest vote of .aged
+      b.classList.add("has");
+      T2kLink.sleeve(song(b.dataset.own)).then(async (url) => { if (!url) return b.classList.remove("has"); const img = new Image(); img.crossOrigin = "anonymous"; img.alt = ""; img.src = url; await img.decode(); b.replaceChildren(img); }).catch(() => {});
     }
     if (!leaf.dataset.cover || leaf.dataset.dress) return;
     leaf.dataset.dress = "1";
@@ -1169,9 +1256,28 @@ window.T2kYou = (() => {
       font(14, 600); g.globalAlpha = .75; put(clip(`${told.f.who.name} · ${hooks.lists().own.name}`, R - L), L, H - 16);
       return c;
     }
+    if (leaf.matches(".aged")) {                                // KEEP IN STEP with grows() and .ages in glass.css
+      const top = 74, h = H - top - 48, d = ages(told.f, h), x0 = L + d.X - 6, C = L + 78, [b0, b1] = bandOf(d), red = getComputedStyle(document.documentElement).getPropertyValue("--red") || "#d9151b", ROW = 40;
+      font(26, 800); put(text(".name span"), L, 48);
+      g.save(); g.translate(x0 - d.X, top); g.strokeStyle = "rgba(255, 255, 255, .32)"; g.lineWidth = 2; g.beginPath(); g.moveTo(d.X, BALL); g.lineTo(d.X, h - BALL); g.stroke();
+      g.fillStyle = "rgba(255, 255, 255, .13)"; g.beginPath(); g.roundRect(d.X - 32, b0, 64, b1 - b0, 16); g.fill();
+      for (const o of d.dots) { const best = Math.floor(o.s.y / 10) * 10 === d.decade; g.fillStyle = best ? red : "rgba(255, 255, 255, .5)"; g.beginPath(); g.arc(o.x, o.y, 3.6, 0, 7); g.fill(); }
+      for (const [q, y] of [["young", BALL], ["old", h - BALL]]) { const img = leaf.querySelector(`.ball.${q} img`); g.save(); g.beginPath(); g.arc(d.X, y, img ? BALL : 9, 0, 7); if (img) { g.clip(); g.drawImage(img, d.X - BALL, y - BALL, 2 * BALL, 2 * BALL); } else { g.fillStyle = "#fff"; g.fill(); } g.restore(); }
+      g.restore();
+      for (const [q, y] of [["young", top + BALL], ["old", top + h - BALL]]) { font(16, 700); put(clip(text(`.vote.${q} b`), R - C), C, y - 1); font(14, 500); put(clip(text(`.vote.${q} small`), R - C), C, y + 17); }
+      const all = [...leaf.querySelectorAll(".rows li")], rows = all.slice(0, 5), rest = all.length - rows.length;
+      font(17, 600); const [one, two] = [...leaf.querySelectorAll(".say")].map((p) => wrap(p.textContent, R - C)), tall = 20 + 92 + one.length * 22 + 18 + two.length * 22 + 10 + rows.length * ROW + (rest ? 28 : 0);
+      let y = top + Math.max(66, Math.min(h - 66 - tall, d.y(told.f.age) - 70));
+      font(17, 700); put(text(".first small"), C, y + 14); font(96, 800); put(text(".first h2"), C - 4, y + 96); y += 112; font(17, 600); one.forEach((l) => put(l, C, (y += 22) - 5)); y += 18; two.forEach((l) => put(l, C, (y += 22) - 5)); y += 10;
+      glass(C - 6, y, R - C + 12, rows.length * ROW + (rest ? 28 : 0), 20);
+      rows.forEach((li, i) => { const base = y + i * ROW + 25; if (i) { g.fillStyle = "rgba(255, 255, 255, .2)"; g.fillRect(C + 6, y + i * ROW, R - C - 12, .8); } font(15, 700); const yr = text("em", li), rw = wide(yr); put(yr, R - 6, base, "right"); put(clip(text("b", li), R - C - 24 - rw), C + 6, base); });
+      if (rest) { font(14, 400); put(`en nog ${num(rest)}`, C + 6, y + rows.length * ROW + 18); }
+      font(14, 600); g.globalAlpha = .75; put(clip(`${told.f.who.name} · ${hooks.lists().own.name}`, R - L), L, H - 16);
+      return c;
+    }
     const parts = [];                                           // from top to bottom: [height, (y) => draw]
     const lines = (t, size, weight, lh) => { font(size, weight); const l = wrap(t, R - L); parts.push([l.length * lh, (y) => { font(size, weight); l.forEach((s, i) => put(s, L, y + size + i * lh)); }]); };
-    const way = (top, h) => {                                   // KEEP IN STEP with draws() and .graph in glass.css
+    const way = (top, h) => {                                   // KEEP IN STEP with graphs() and .graph in glass.css
       const k = course(told.f, song(leaf.dataset.cover)), q = chart(W, h), left = q.X - k.n * q.GAP, edge = top + q.y(1), end = top + q.y(k.at(k.n)), tag = top + Math.max(0, Math.min(q.y(1) - 50, q.y(k.at(k.n)) - 14));
       g.save(); g.strokeStyle = g.fillStyle = ink; g.lineJoin = g.lineCap = "round";
       g.globalAlpha = .6; g.lineWidth = 1.5; g.setLineDash([2, 6]); g.beginPath(); g.moveTo(0, edge); g.lineTo(W, edge); g.stroke(); g.setLineDash([]);
@@ -1389,7 +1495,7 @@ window.T2kYou = (() => {
     const k = all.map((el) => { const c = getComputedStyle(el.parentNode); return (el.parentNode.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)) / el.offsetWidth; });
     all.forEach((el, i) => { if (k[i] < 1) el.parentNode.style.setProperty("--fit", (k[i] * 0.99).toFixed(3)); });
   }
-  addEventListener("resize", () => { if (view) fit(); const el = $(".intro"); if (el && !intro) place(el, el.matches(".calm") ? END : 0); const l = $(".tried"); if (l?.matches(".calm, .out")) draws(l, 1e6); });
+  addEventListener("resize", () => { if (view) fit(); const el = $(".intro"); if (el && !intro) place(el, el.matches(".calm") ? END : 0); const l = $(".tried"); if (l?.matches(".calm, .out")) graphs(l, 1e6); const a = $(".aged"); if (a?.done) grows(a, 1e6); });
   function wire() {
     $("#extra").addEventListener("click", (e) => {
       const part = e.target.closest(".votes [data-fate], .votes [data-year]");

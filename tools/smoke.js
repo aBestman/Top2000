@@ -176,7 +176,7 @@ const JOBS = {
           kinds.add(kind);
           if (!(await until(`${where} comes up`, () => leaf.matches(".in") || leaf.closest(".pair") && Math.abs(leaf.getBoundingClientRect().top) < 2))) continue;
           let stage = leaf.closest(".pair") && $(".stage");
-          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".mosaic") ? $(".wall button") : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried") ? leaf.done : true));
+          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".mosaic") ? $(".wall button") : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged") ? leaf.done : true));
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
           const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
           await wait(30);
@@ -229,6 +229,7 @@ const JOBS = {
     ok("nobody yet", !me() && $(".drum .at.none")); await pick("the wheel", $(".drum"), { top: 3 * $(".drum li").offsetHeight }, 2);
     await pick("the wheel once more", $(".drum"), { top: 4 * $(".drum li").offsetHeight }, 4);
     click("[data-way=plaat]"); await wait(200); await pick("the record", $(".plate"), { left: 110 }, 1);
+    { const deep = $$(".plate li > *").map((x) => parseFloat(x.style.top)); ok("each name further in than the one before, along the groove", deep.every((y, i) => !i || y > deep[i - 1]) && $$(".plate textPath").length === names.length, deep.join()); }
     for (const way of ["biljet", "knoppen", "plaat", "rad"]) { click(`[data-way=${way}]`); await wait(100); click($$(".cover [data-me]")[0]); await until(`${way}: a tap on a name`, () => me() === names[0]); await wait(900); }
     ok("and the wheel turned to it", $(".drum .at [data-me]")?.dataset.me === names[0]);
     click(".edition [data-wrapped]:not(.on)"); await wait(200); ok("another year", $(".edition summary").textContent !== $$(".edition [data-wrapped]")[0].textContent);
