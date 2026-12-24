@@ -10,18 +10,12 @@ window.T2kRad = (() => {
       val: ["Muur valt", 0, 5000, 50, 1000, s, "b"], spreid: ["Vallen na elkaar", 0, 1500, 20, 500, s],
       rad: ["Rad komt op", 0, 7000, 50, 2050, s, "b"], radt: ["Opkomen duurt", 100, 3000, 50, 850, s],
       draai: ["Rad gaat draaien", 0, 8000, 50, 2050, s, "b"],
-      tekst1: ["Tekst, na draaien", -3000, 3000, 50, 0, rel, "t"], muziek1: ["Muziek, na draaien", -3000, 3000, 50, -950, rel, "g"],
     }],
-    land: ["Nederland koos", "Het rad draait door. Tijd vanaf het begin van de slide.", {
-      tempo: ["Draaisnelheid", 5, 60, 1, 21, (v) => `${v} t/m`], optrek: ["Op snelheid in", 100, 4000, 50, 1000, s, "b"],
-      tekst: ["Tekst begint", 0, 4000, 50, 450, s, "t"], regel: ["Regels na elkaar", 0, 2000, 50, 500, s], fade: ["Tekst infaden", 50, 2500, 50, 700, s],
-      muziek: ["Muziek begint", 0, 4000, 50, 0, s, "g"],
-    }],
-    jij: ["Jouw nummer", "Het rad remt af. Min is voor stilstand, plus erna.", {
-      rem: ["Uitrollen", 0, 12000, 100, 0, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 300, s],
-      weg: ["Landtekst weg", -6000, 0, 50, -1950, rel, "t"], wegt: ["Uitfaden duurt", 50, 2500, 50, 500, s],
+    jij: ["Jouw nummer", "Het rad draait en remt af. Min is voor stilstand, plus erna.", {
+      tekst: ["Nederland koos", 0, 4000, 50, 200, s], regel: ["Regels na elkaar", 0, 2000, 50, 250, s], fade: ["Dat infaden", 50, 2500, 50, 500, s], zie: ["Zo lang te lezen", 0, 8000, 100, 3000, s], wegt: ["En weg in", 50, 2500, 50, 400, s], optrek: ["Op snelheid in", 100, 4000, 50, 800, s],
+      tempo: ["Draaisnelheid", 5, 60, 1, 21, (v) => `${v} t/m`], rem: ["Uitrollen", 0, 12000, 100, 3200, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 300, s],
       muziek2: ["Jouw muziek", -6000, 3000, 50, -2000, rel, "g"],
-      kop: ["Kop", -5000, 3000, 50, -1400, rel, "t"], getal: ["Plaatsen", -5000, 3000, 50, -1300, rel, "t"], plek: ["Plek", -5000, 3000, 50, -1100, rel, "t"],
+      kop: ["Kop", -5000, 3000, 50, -2600, rel, "t"], getal: ["Plaatsen", -5000, 3000, 50, -1300, rel, "t"], plek: ["Plek", -5000, 3000, 50, -1100, rel, "t"],
       titel: ["Titel", -5000, 3000, 50, -900, rel, "t"], artiest: ["Artiest", -5000, 3000, 50, -750, rel, "t"], fade2: ["Tekst infaden", 50, 2500, 50, 700, s],
       groei: ["Hoes wordt groot", -2000, 3000, 50, 0, rel, "b"], groeit: ["Groeien duurt", 50, 2500, 50, 600, s],
       bubbel: ["Bubbel komt op", 0, 6000, 100, 1500, rel, "t"],
@@ -35,10 +29,11 @@ window.T2kRad = (() => {
   const get = (k) => (Number.isFinite(kept[k]) ? Math.max(all[k][1], Math.min(all[k][2], kept[k])) : all[k][4]);
   function set(k, v) { if (v === all[k][4]) delete kept[k]; else kept[k] = v; if (Object.keys(kept).length) localStorage.setItem(STORE, JSON.stringify(kept)); else localStorage.removeItem(STORE); }
   const full = () => (get("tempo") * 2 * Math.PI) / 60000 / (21 * 2 * Math.PI / 60000 / .0022);      // radians per ms; 21 turns a minute: .0022
+  const country = () => get("tekst") + get("regel") + get("fade") / 2 + get("zie");      // ms it turns before it brakes, with what the country chose
   const words = () => ["kop", "getal", "plek", "titel", "artiest"].map(get);
   const last = () => Math.max(get("bubbel"), get("groei") + get("groeit"), get("muziek2"), ...words().map((x) => x + get("fade2")));      // ms after it stopped: when everything is done
 
-  // ---------------------------------------------------------------- the panel. now(): { own, first, stop, t } of the wheel on screen, or null; play(): the page once more
+  // ---------------------------------------------------------------- the panel. now(): { first, stop, t } of the wheel on screen, or null; play(): the page once more
   const row = ([k, [name, from, to, step, , write]]) => `<label data-k="${k}"><span>${name}</span><input type="range" min="${from}" max="${to}" step="${step}" value="${get(k)}" aria-label="${name}"><b>${write(get(k))}</b></label>`;
   const html = () => `<section class="afstel" hidden aria-label="Rad afstellen"><button type="button" class="hendel">Stel het rad af</button><div class="kast">
     <div class="balk"><button type="button" data-do="play" aria-label="Speel af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><div class="lanes" aria-hidden="true"></div><button type="button" data-do="fold" aria-label="Schuiven in- of uitklappen"><i></i></button><button type="button" data-do="shut" aria-label="Sluit">×</button></div>
@@ -49,7 +44,7 @@ window.T2kRad = (() => {
   const busy = () => mode !== "shut";
   function wire(el, { now, play, copy }) {
     const lanes = el.querySelector(".lanes"); let run = 0, drawn = "";
-    const kind = () => { const m = now(); return !m ? null : m.own ? "jij" : m.first ? "begin" : "land"; };
+    const kind = () => { const m = now(); return m ? "jij" : null; };
     const show = () => {
       const g = group || kind() || "jij"; el.dataset.mode = mode;
       for (const b of el.querySelectorAll("[data-group]")) { b.classList.toggle("on", b.dataset.group === g); b.setAttribute("aria-pressed", b.dataset.group === g); }
@@ -59,10 +54,8 @@ window.T2kRad = (() => {
     };
     // What happens when, on this page: [lane, from, to, name]
     const plan = (m) => {
-      const f = get("fade"), up = get("op"), T = m.stop || 0;
-      if (m.own) return [["b", 0, T, "uitrollen"], ["b", T + get("groei"), T + get("groei") + get("groeit"), "hoes"], ["g", T + get("muziek2"), T + get("muziek2") + up, "muziek"], ["t", T + get("weg"), T + get("weg") + get("wegt"), "weg"], ...["kop", "getal", "plek", "titel", "artiest"].map((k) => ["t", T + get(k), T + get(k) + get("fade2"), k]), ["t", T + get("bubbel"), T + get("bubbel") + 400, "bubbel"]];
-      const D = get("draai"), t0 = m.first ? D + get("tekst1") : get("tekst"), g0 = m.first ? D + get("muziek1") : get("muziek");
-      return [...(m.first ? [["b", get("vorm"), get("vorm") + get("vormt"), "muur"], ["b", get("val"), get("val") + get("spreid") + 700, "valt"], ["b", get("rad"), get("rad") + get("radt"), "rad op"], ["b", D, D + get("optrek"), "draait"]] : [["b", 0, get("optrek"), "draait"]]), ["g", g0, g0 + up, "muziek"], ["t", t0, t0 + f, "regel 1"], ["t", t0 + get("regel"), t0 + get("regel") + f, "regel 2"]];
+      const up = get("op"), T = m.stop || 0;
+      return [...(m.first ? [["b", get("vorm"), get("vorm") + get("vormt"), "muur"], ["b", get("val"), get("val") + get("spreid") + 700, "valt"], ["b", get("rad"), get("rad") + get("radt"), "rad op"]] : []), ["b", m.from, m.brake, "draait"], ["t", m.from + get("tekst"), m.brake + get("wegt"), "Nederland koos"], ["b", m.brake, T, "uitrollen"], ["b", T + get("groei"), T + get("groei") + get("groeit"), "hoes"], ["g", T + get("muziek2"), T + get("muziek2") + up, "muziek"], ...["kop", "getal", "plek", "titel", "artiest"].map((k) => ["t", T + get(k), T + get(k) + get("fade2"), k]), ["t", T + get("bubbel"), T + get("bubbel") + 400, "bubbel"]];
     };
     function tick() {
       run = 0; if (!el.isConnected || !busy()) return;
@@ -74,7 +67,7 @@ window.T2kRad = (() => {
           const bars = list.map(([l, a, b, name]) => { const all = rows[l]; let r = all.findIndex((till) => till <= a); if (r < 0) r = all.push(0) - 1; all[r] = b; return [l, a, b, name, r]; });      // side by side in time: one line; at the same time: below each other
           let top = 0; const start = {}; for (const l of ["g", "t", "b"]) { start[l] = top; top += rows[l].length * 7 + 3; }
           lanes.style.height = `${top}px`;
-          lanes.innerHTML = `${bars.map(([l, a, b, name, r]) => `<i class="${l}" title="${name}" style="left:${x(a)};width:max(3px, ${x(b - Math.max(0, a))});top:${start[l] + r * 7}px"></i>`).join("")}${m.own ? `<u style="left:${x(m.stop)}"></u>` : ""}<s></s>`;
+          lanes.innerHTML = `${bars.map(([l, a, b, name, r]) => `<i class="${l}" title="${name}" style="left:${x(a)};width:max(3px, ${x(b - Math.max(0, a))});top:${start[l] + r * 7}px"></i>`).join("")}<u style="left:${x(m.stop)}"></u><s></s>`;
         }
         lanes.querySelector("s").style.left = `${Math.min(100, (100 * m.t) / end).toFixed(2)}%`;
       }
@@ -94,5 +87,5 @@ window.T2kRad = (() => {
     el.here = (yes) => { el.hidden = !yes; group = null; show(); };      // you're at a page with the wheel, or not
     show();
   }
-  return { get, full, words, last, html, wire, busy, set, changed: () => Object.fromEntries(Object.entries(kept).filter(([k, v]) => all[k] && v !== all[k][4])) };
+  return { get, full, country, words, last, html, wire, busy, set, changed: () => Object.fromEntries(Object.entries(kept).filter(([k, v]) => all[k] && v !== all[k][4])) };
 })();

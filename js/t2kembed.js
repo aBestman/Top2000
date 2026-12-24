@@ -19,16 +19,6 @@
 window.T2kEmbed = (() => {
   const SPOTIFY = false;                                        // false: Apple's clips instead of the players of Spotify (which stay here, ready to go back to)
   const FIRST = "221/v4/1c/e6/56/1ce6567e-76dd-3ed7-9504-e705e410656e/mzaf_17519143145554883452";      // the clip of OPEN
-  // What the whole country chose ("Nederland koos...") is often on nobody's list, so it hasn't got its clip from there. Once a year: the new
-  // highest climber, faller and new one of the Top 2000 (previewUrl of itunes.apple.com/search).
-  const CHOSEN = {
-    "Marco Borsato|Zij": "221/v4/02/e8/83/02e8834d-afa4-3576-3c11-c228783ce1da/mzaf_14501557440906216744",
-    "Suzan & Freek|Lichtje branden": "221/v4/85/16/f4/8516f41e-9db0-f05e-2b19-87921824562c/mzaf_17805505780539189908",
-    "Queen|It's a Beautiful Day": "211/v4/bb/f4/52/bbf45264-ad1b-692c-6397-98a4bc8c58e2/mzaf_3311542360295017730",
-    "Youp van 't Hek|Flappie": "125/v4/c5/73/b7/c573b7f0-7dee-7c0b-40dc-cb32b49f77e8/mzaf_12831465107737761273",
-    "Sam Fender & Olivia Dean|Rein Me In": "221/v4/3d/26/22/3d262293-acae-a29a-cb4f-36e2e1562e66/mzaf_5775688282668792244",
-    "René Karst|Atje voor de sfeer": "221/v4/dd/00/9a/dd009a51-405e-dc37-0d75-4d8d0aa55600/mzaf_8829653170574847491",
-  };
   const OPEN = "spotify:track:3VTNVsTTu05dmTsVFrmGpK";          // the song of the calendar (OPEN in js/t2kyou.js), for everyone
   const forced = location.hostname === "localhost" && new URLSearchParams(location.search).has("embed");
   const INSTEAD = true;                                         // a trial: these players with Spotify linked too; false = then the Spotify app plays (T2kLink.along)
@@ -153,7 +143,7 @@ window.T2kEmbed = (() => {
       for (let i = 0; i < AT_ONCE; i++) one();
     }, WAIT);
   }
-  const clipOf = (s) => (s.opens ? T2kLink.clipAt(FIRST) : T2kLink.clip(s) || T2kLink.clipAt(CHOSEN[`${s.a}|${s.t}`]));
+  const clipOf = (s) => (s.opens ? T2kLink.clipAt(FIRST) : T2kLink.clip(s));
   async function clipsOfApple(first) {
     let uri = first, now = null, run = 0;
     const end = (x, s) => { if (!x) return; const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(0, t, s / 4); x.src.stop(t + s * 1.5); };
