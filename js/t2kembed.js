@@ -40,6 +40,7 @@ window.T2kEmbed = (() => {
   let dock = null, player = null, making = null, kind = null;   // making: the promise of the player; kind: which of the two
   let turn = 0, loaded = null, timer = 0;
   let wanted = false, playing = false, resume = false;          // there should be music now; there is; it was cut off by leaving
+  let last = null;                                              // the song that was put in the player
   let heard = false, asked = false;                             // there has been music; the player has shown itself
   let failed = "";                                              // why whole() can't: "premium", "guest", "browser", "again"
   const can = () => !forced && !failed && T2kLink.whole();
@@ -271,7 +272,7 @@ window.T2kEmbed = (() => {
       await make(uri);
       if (mine !== turn || (uri === loaded && playing && wanted)) return;
       if (uri !== loaded) { loaded = uri; if (dock) playing = false; player.loadUri(uri); }
-      wanted = true;
+      wanted = true; last = s;
       go();
     } catch (e) { console.warn(e); }                            // no music, no fuss
   }
@@ -290,5 +291,6 @@ window.T2kEmbed = (() => {
   });
   const again = () => { failed = ""; drop(); };                 // try whole songs once more
   const now = () => ({ kind, playing, loaded, kept: packed.size, plan: plan.length });      // for tools/smoke.js
-  return { on, card, ahead, clip: (s) => clipOf(s), now, stop, how, again };
+  const song = () => (wanted && playing ? last : null);         // what you hear now
+  return { on, song, card, ahead, clip: (s) => clipOf(s), now, stop, how, again };
 })();

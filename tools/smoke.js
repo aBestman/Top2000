@@ -184,6 +184,15 @@ const JOBS = {
             ok(`${where}: ${leaf.dataset.prize}: everybody once, and all but the winner shot`, names.length === new Set(names).size && (leaf.dataset.prize === "Beste muzikale paar" ? wins.length === 2 : wins.length > 0 && wins.length < 4) && out.every((x, k) => x === k), () => `${wins.length} of ${names.length}, ${out}`);
             same(`${where}: the name below is who's left`, $$(".takes strong span", leaf).map((el) => el.textContent.replace(/^& /, "")).sort(), [...wins].sort());
           }
+          if (leaf.matches(".made")) {                          // the words below the covers: green, red or yellow
+            const T = Engine.t2k.data(), at = year ? T.years.indexOf(Number(year)) : T.years.length - 1, wrong = [];
+            for (const b of $$(".wall button")) {
+              b.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: b.getBoundingClientRect().x + b.offsetWidth / 2, clientY: b.getBoundingClientRect().y + b.offsetHeight / 2 }));
+              const t = $(".which b").textContent.replace("⭐ ", ""), a = $(".which span").textContent, hit = Engine.t2k.pair(a, t).t2k, p = hit == null ? [] : T.songs[hit.id].p, want = !p[at] ? "missed" : p.slice(0, at).some(Boolean) ? "made" : "debut";
+              if ($(".which").dataset.how !== want || ($(".which b").textContent.startsWith("⭐") !== (want === "debut")) || Boolean($(".which em")) !== (want !== "missed")) wrong.push(`${t}: ${$(".which").dataset.how}, not ${want}`);
+            }
+            $(".wall").clear(); ok(`${where}: each cover says whether it made the list`, !wrong.length, () => wrong.join("; "));
+          }
           if (leaf.matches(".aged")) {
             const box = $(".ages", leaf), rows = $(".rows", leaf), on = () => $$('.tens [aria-pressed="true"]', box).map((b) => b.dataset.ten).join(), was = on(), other = $$(".tens button:not(:disabled)", box).find((b) => b.dataset.ten !== was), ten = (li) => String(Math.floor($("em", li).textContent / 10) * 10);
             const under = [...$$(".tens button:not(:disabled)", box), $("li.mine button", rows)].filter(Boolean).filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
@@ -358,6 +367,7 @@ const JOBS = {
     const all = $$(".leaf").map((l, i) => [i, l]).filter(([, l]) => l.querySelector("[data-tune]")); let other = 0;
     for (const [i] of all.slice(0, 4)) { await page(i); if (now().loaded !== first && now().playing) other++; }
     ok("other pages have songs of their own", other > 0, String(other)); ok("no player of Spotify", !window.Spotify && !window.SpotifyIframeApi && !$(".dock"));
+    await page($$(".leaf").length - 1); await until("the last page says what plays", () => $(".plays.on")); ok("and that's the song you hear", $(".plays span").textContent === `${T2kEmbed.song()?.t} ${T2kEmbed.song()?.a}` && T2kEmbed.clip(T2kEmbed.song()) === now().loaded, () => $(".plays").textContent);
     await page(0); click("#along"); await wait(600); ok("the sound off: silent and empty", !now().playing && !now().kept, JSON.stringify(now()));
     click("#along"); await until("and on again", () => now().kept >= now().plan, 8000);
     click($$(".cover [data-me]")[2]); await wait(50); ok("another name: the songs before are gone", now().kept <= 2, JSON.stringify(now()));
