@@ -5,8 +5,8 @@
 // How it looks can be tried in dev mode (LOOKS); that's kept on the device (t2k-hall).
 window.T2kHall = (() => {
   const LOOKS = {                                               // the first one is what everybody gets
-    lijst: ["Lijst", { goud: "Goud", strak: "Strak", glas: "Glas" }],
-    onthulling: ["Onthulling", { doek: "Doek", draai: "Draai", spot: "Spot" }],
+    lijst: ["Lijst", { glas: "Glas", goud: "Goud", strak: "Strak" }],
+    onthulling: ["Onthulling", { spot: "Spot", doek: "Doek", draai: "Draai" }],
     muur: ["Slot", { vier: "4 naast elkaar", twee: "2 naast elkaar" }],
   };
   const SLIDES = {                                              // name, from, to, step, what everybody gets, how it's written

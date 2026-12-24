@@ -6,28 +6,28 @@ window.T2kRad = (() => {
   const s = (v) => `${(v / 1000).toLocaleString("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`, rel = (v) => (v ? `${v < 0 ? "−" : "+"}${s(Math.abs(v))}` : "0 s"), pct = (v) => `${v}%`;
   const SET = {
     begin: ["Begin", "Alleen de eerste keer: van mozaïek naar rad. Tijd vanaf het begin van de slide.", {
-      vorm: ["Muur schuift", 0, 3000, 50, 450, s, "b"], vormt: ["Schuiven duurt", 100, 3000, 50, 1000, s],
-      val: ["Muur valt", 0, 5000, 50, 1700, s, "b"], spreid: ["Vallen na elkaar", 0, 1500, 20, 420, s],
-      rad: ["Rad komt op", 0, 7000, 50, 2700, s, "b"], radt: ["Opkomen duurt", 100, 3000, 50, 850, s],
-      draai: ["Rad gaat draaien", 0, 8000, 50, 3100, s, "b"],
+      vorm: ["Muur schuift", 0, 3000, 50, 300, s, "b"], vormt: ["Schuiven duurt", 100, 3000, 50, 500, s],
+      val: ["Muur valt", 0, 5000, 50, 1000, s, "b"], spreid: ["Vallen na elkaar", 0, 1500, 20, 500, s],
+      rad: ["Rad komt op", 0, 7000, 50, 2050, s, "b"], radt: ["Opkomen duurt", 100, 3000, 50, 850, s],
+      draai: ["Rad gaat draaien", 0, 8000, 50, 2050, s, "b"],
       tekst1: ["Tekst, na draaien", -3000, 3000, 50, 0, rel, "t"], muziek1: ["Muziek, na draaien", -3000, 3000, 50, -950, rel, "g"],
     }],
     land: ["Nederland koos", "Het rad draait door. Tijd vanaf het begin van de slide.", {
       tempo: ["Draaisnelheid", 5, 60, 1, 21, (v) => `${v} t/m`], optrek: ["Op snelheid in", 100, 4000, 50, 1000, s, "b"],
       tekst: ["Tekst begint", 0, 4000, 50, 450, s, "t"], regel: ["Regels na elkaar", 0, 2000, 50, 500, s], fade: ["Tekst infaden", 50, 2500, 50, 700, s],
-      muziek: ["Muziek begint", 0, 4000, 50, 350, s, "g"],
+      muziek: ["Muziek begint", 0, 4000, 50, 0, s, "g"],
     }],
     jij: ["Jouw nummer", "Het rad remt af. Min is voor stilstand, plus erna.", {
-      rem: ["Uitrollen", 0, 12000, 100, 0, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 600, s],
-      weg: ["Landtekst weg", -6000, 0, 50, -1900, rel, "t"], wegt: ["Uitfaden duurt", 50, 2500, 50, 500, s],
-      muziek2: ["Jouw muziek", -6000, 3000, 50, -2650, rel, "g"],
+      rem: ["Uitrollen", 0, 12000, 100, 0, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 300, s],
+      weg: ["Landtekst weg", -6000, 0, 50, -1950, rel, "t"], wegt: ["Uitfaden duurt", 50, 2500, 50, 500, s],
+      muziek2: ["Jouw muziek", -6000, 3000, 50, -2000, rel, "g"],
       kop: ["Kop", -5000, 3000, 50, -1400, rel, "t"], getal: ["Plaatsen", -5000, 3000, 50, -1300, rel, "t"], plek: ["Plek", -5000, 3000, 50, -1100, rel, "t"],
       titel: ["Titel", -5000, 3000, 50, -900, rel, "t"], artiest: ["Artiest", -5000, 3000, 50, -750, rel, "t"], fade2: ["Tekst infaden", 50, 2500, 50, 700, s],
       groei: ["Hoes wordt groot", -2000, 3000, 50, 0, rel, "b"], groeit: ["Groeien duurt", 50, 2500, 50, 600, s],
-      bubbel: ["Bubbel komt op", 0, 6000, 100, 2600, rel, "t"],
+      bubbel: ["Bubbel komt op", 0, 6000, 100, 1500, rel, "t"],
     }],
     geluid: ["Geluid", "Voor elke overgang bij het rad.", {
-      op: ["Nieuw infaden", 50, 5000, 50, 900, s], uit: ["Vorig uitfaden", 50, 5000, 50, 450, s], volume: ["Volume", 0, 100, 5, 100, pct],
+      op: ["Nieuw infaden", 50, 5000, 50, 850, s], uit: ["Vorig uitfaden", 50, 5000, 50, 450, s], volume: ["Volume", 0, 100, 5, 100, pct],
     }],
   };
   const STORE = "t2k-wheel", all = Object.assign({}, ...Object.values(SET).map((x) => x[2]));
@@ -94,5 +94,5 @@ window.T2kRad = (() => {
     el.here = (yes) => { el.hidden = !yes; group = null; show(); };      // you're at a page with the wheel, or not
     show();
   }
-  return { get, full, words, last, html, wire, busy, set, changed: () => ({ ...kept }) };
+  return { get, full, words, last, html, wire, busy, set, changed: () => Object.fromEntries(Object.entries(kept).filter(([k, v]) => all[k] && v !== all[k][4])) };
 })();

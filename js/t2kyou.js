@@ -561,7 +561,7 @@ window.T2kYou = (() => {
   // How fast the animations of Wrapped go: 1 (very slow) to 10 (very fast), 5 = as they were made. One for everything (all) and one
   // for each page by its name (kindOf()), on top of that. While we're building there's a slider for both at the top; what's chosen
   // in the end goes in LOCKED, like { all: 5, kalender: 6.2 }.
-  const TEMPO = "t2k-tempo", TEMPOS = "t2k-tempos", LOCKED = { all: 5 };
+  const TEMPO = "t2k-tempo", TEMPOS = "t2k-tempos", LOCKED = { all: 5, "lijst gehaald": 6, "jij stijgt": 7, "jij nieuw": 7, "jij daalt": 7, wereldkaart: 5.8, Eregalerij: 5.2 };
   const tempos = () => { try { return (TRIAL && JSON.parse(localStorage.getItem(TEMPOS))) || {}; } catch { return {}; } };
   const tempo = (k = "all") => (k === "all" ? TRIAL && Number(localStorage.getItem(TEMPO)) : tempos()[k]) || LOCKED[k] || 5;
   const pace = (i = told.at) => locks()[told.kinds?.[i]]?.pace || 2 ** ((tempo() - 5 + (told.kinds?.[i] ? tempo(told.kinds[i]) - 5 : 0)) / 2);
@@ -594,7 +594,7 @@ window.T2kYou = (() => {
   const takes = (i) => { const [still, ms] = lasts(i); return (still + ms / pace(i)) / 1000; };
   // Every page goes on by itself, this many seconds after its animation (below 0: it doesn't, with that time kept for when it's on again); how long is there by its name, like the speeds.
   // The slider at the bottom changes it while we're building (t2k-waits); what's chosen in the end goes in AUTO.
-  const WAITS = "t2k-waits", AUTO = { all: 5, geluid: 2.5, wereldkaart: 10 };
+  const WAITS = "t2k-waits", AUTO = { all: 5, geluid: 2.5, kalender: 1, "lijst gehaald": 6, "land stijgt": 2, "jij stijgt": 3, "land nieuw": 2, "jij nieuw": 3, "land daalt": 2, "jij daalt": 3, "niet gehaald": 4, "Muzikale leeftijd": 7.5, wereldkaart: 5 };
   const waits = () => { try { return (TRIAL && JSON.parse(localStorage.getItem(WAITS))) || {}; } catch { return {}; } };
   const waitOf = (k) => locks()[k]?.wait ?? ((waits()[k] ?? AUTO[k] ?? AUTO.all) || -AUTO.all);
   const sec = (v) => (v > 0 ? `${(v < 20 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString("nl-NL")} s` : "uit");
@@ -625,8 +625,8 @@ window.T2kYou = (() => {
     mark();
   }
   // All that was changed in dev mode, the wheel and the hall of fame too, as one text to paste where it's needed.
-  const copyAll = () => T2kDev.copy({ snelheid: Object.fromEntries(Object.entries({ all: tempo(), ...tempos() }).filter(([, v]) => v !== 5)), autoplay: waits(), slot: locks(), rad: T2kRad.changed(), galerij: T2kHall.changed(),
-    landing: { ...(landing !== "rad" && { soort: landing }), ...(!yearly && { jaarrad: false }) } }, hooks.say);
+  const copyAll = () => T2kDev.copy({ snelheid: Object.fromEntries(Object.entries({ all: tempo(), ...tempos() }).filter(([k, v]) => v !== (LOCKED[k] || 5))), autoplay: Object.fromEntries(Object.entries(waits()).filter(([k, v]) => v !== (AUTO[k] ?? AUTO.all))), slot: locks(), rad: T2kRad.changed(), galerij: T2kHall.changed(),
+    landing: { ...(landing !== "rad" && { soort: landing }), ...(yearly && { jaarrad: true }) } }, hooks.say);
   let intro = null;                                             // the one that's running
   function opening() {                                          // its song, as one of the own list if it's there
     const { own, t2k } = hooks.lists(), top = t2k.songs.find((s) => s?.t.toLowerCase() === OPEN.t.toLowerCase()), mine = top && own?.songs.find((s) => s.real?.id === top.id);
@@ -1108,7 +1108,7 @@ window.T2kYou = (() => {
   }
   // The first page asks who you are; which year comes up a bit later. While we're choosing there are a few ways to answer (WAYS).
   const WAYS = { rad: "Rad", plaat: "Plaat", biljet: "Stembiljet", knoppen: "Knoppen" };
-  let yearly = true, yearAt = null;                             // the year on a wheel of its own, beside the names (only with the way "rad"); where that one is
+  let yearly = false, yearAt = null;                             // the year on a wheel of its own, beside the names (only with the way "rad"); where that one is
   let landing = "rad", asked = "", reelAt = null, disk = null;               // asked: for whom the year is on the screen already; reelAt: where the reel is, counted in names; disk: where the record is drawn, and its speed
   function choose(name) { localStorage.setItem(ME, name); wrapped = null; draw(); }
   const PULL = 110;                                             // the record: px you drag from one name to the next
