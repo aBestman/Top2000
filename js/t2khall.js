@@ -1,10 +1,9 @@
 // The hall of fame in Wrapped (Eregalerij): a reel that goes sideways, a portrait for each prize in the group. First only what the prize is, with a
 // roll of the drums and a cloth over the portrait; tap, and it shows who won it, with a song and the list it's about. At the end of the reel
-// all the winners hang side by side. Nobody's face is in here: a portrait is a drawing, with something of its own for everybody (headphones, a hat, ...).
+// all the winners hang side by side. Nobody's face is in here: a portrait is a golden record with the winner's letters on its label.
 // How it looks can be tried in dev mode (LOOKS); that's kept on the device (t2k-hall).
 window.T2kHall = (() => {
   const LOOKS = {                                               // the first one is what everybody gets
-    portret: ["Portret", { buste: "Buste", letter: "Letters", plaat: "Gouden plaat" }],
     lijst: ["Lijst", { goud: "Goud", strak: "Strak", glas: "Glas" }],
     onthulling: ["Onthulling", { doek: "Doek", draai: "Draai", spot: "Spot" }],
     muur: ["Slot", { vier: "4 naast elkaar", twee: "2 naast elkaar" }],
@@ -19,37 +18,12 @@ window.T2kHall = (() => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   // ---------------------------------------------------------------- the portraits: 100 x 125
-  const GROUND = ["#d9151b", "#e6dcc6", "#b98a3c", "#9aa0a8", "#6b0a10", "#f1f1ee", "#c96a4a"], INK = ["#160607", "#1c1b19", "#1b1206", "#131417", "#f0d9c4", "#1a1a1c", "#1d0c07"];
-  const EXTRA = [                                               // [behind the head, in front of it]: c = the ink, g = the ground
-    () => ["", `<path d="M27 52a23 25 0 0 1 46 0" fill="none" stroke="C" stroke-width="5"/><rect x="21" y="48" width="11" height="20" rx="5" fill="C" stroke="G" stroke-width="1.5"/><rect x="68" y="48" width="11" height="20" rx="5" fill="C" stroke="G" stroke-width="1.5"/>`],
-    () => ["", `<path d="M29 45c0-31 42-31 42 0l19 3c2 4-2 6-6 5l-55-2z" fill="C" stroke="G" stroke-width="1.5"/>`],
-    () => [`<g fill="C"><circle cx="50" cy="40" r="25"/><circle cx="29" cy="50" r="13"/><circle cx="71" cy="50" r="13"/><circle cx="33" cy="32" r="12"/><circle cx="67" cy="32" r="12"/></g>`, ""],
-    () => ["", `<path d="M30 49h40" stroke="G" stroke-width="3"/><rect x="31" y="47" width="17" height="12" rx="5" fill="G"/><rect x="52" y="47" width="17" height="12" rx="5" fill="G"/>`],
-    () => ["", `<path d="M33 37 31 9h38l-2 28z" fill="C"/><path d="M32.500 30h35l-.4 6H33z" fill="G"/><rect x="21" y="36" width="58" height="6" rx="3" fill="C"/>`],
-    () => [`<path d="M26 92c-4-20-1-36 1-44 5-28 41-28 46 0 2 8 5 24 1 44z" fill="C"/>`, `<path d="M41 80v12" stroke="G" stroke-width="0"/>`],
-    () => ["", `<path d="M28 46c0-34 44-34 44 0z" fill="C"/><rect x="26" y="40" width="48" height="9" rx="4.500" fill="C" stroke="G" stroke-width="1.5"/><circle cx="50" cy="16" r="7" fill="C"/>`],
-    () => ["", `<path d="M31 42c-4-18 8-30 26-28 12-6 20 4 14 14 2 5 1 9-1 14-7-8-26-10-39 0z" fill="C"/>`],
-  ];
-  const HEAD = `<path d="M8 125c0-29 18-37 34-39v-9h16v9c16 2 34 10 34 39z" fill="C"/><ellipse cx="50" cy="55" rx="20" ry="25" fill="C"/>`;
-  const ink = (svg, c, g) => svg.replaceAll('"C"', `"${c}"`).replaceAll('"G"', `"${g}"`);
-  const paint = (i) => { const n = i + Math.floor(i / EXTRA.length); return [GROUND[n % GROUND.length], INK[n % INK.length], EXTRA[i % EXTRA.length]()]; };      // everybody their own
   const letters = (name) => { const w = name.trim().split(/[\s-]+/); return ((w[0]?.[0] || "") + (w.length > 1 ? w.at(-1)[0] : w[0]?.[1] || "")).toUpperCase(); };
   const svg = (inside) => `<svg viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inside}</svg>`;
-  const disc = (c, line, label, words, fg) => `<circle cx="50" cy="60" r="44" fill="${c}"/><g fill="none" stroke="${line}" stroke-width=".9">${[40, 36.5, 33, 29.500, 26, 22.500].map((r) => `<circle cx="50" cy="60" r="${r}"/>`).join("")}</g><circle cx="50" cy="60" r="18" fill="${label}"/><text x="50" y="66" text-anchor="middle" font-size="${words.length > 3 ? 11 : 16}" fill="${fg}">${esc(words)}</text>`;
-  const HIDDEN = {
-    buste: () => `<rect width="100" height="125" fill="#26262a"/>${ink(HEAD, "#0c0c0e", "#26262a")}<text x="50" y="67" text-anchor="middle" font-size="34" fill="#8d8d95">?</text>`,
-    letter: () => `<rect width="100" height="125" fill="#26262a"/><text x="50" y="86" text-anchor="middle" font-size="68" fill="#77777f">?</text>`,
-    plaat: () => `<rect width="100" height="125" fill="#1b1b1e"/>${disc("#0a0a0b", "#2d2d31", "#3a3a40", "?", "#a6a6ae")}`,
-  };
-  const SHOWN = {
-    buste: (who) => {
-      const n = who.length, one = ([, i], k) => { const [g, c, [back, front]] = paint(i), w = 100 / n, s = n > 1 ? .5 + .22 / (n - 1) : 1; return `<svg x="${k * w}" width="${w}" height="125" viewBox="0 0 ${w} 125"><rect width="${w}" height="125" fill="${g}"/><g transform="translate(${w / 2 - 50 * s} ${125 - 125 * s}) scale(${s})">${ink(back + HEAD + front, c, g)}</g></svg>`; };
-      return who.map(one).join("");
-    },
-    letter: (who) => who.map(([name, i], k) => { const [g, c] = paint(i), h = 125 / who.length; return `<rect y="${k * h}" width="100" height="${h + .5}" fill="${g}"/><text x="50" y="${k * h + h / 2 + (who.length > 1 ? 14 : 18)}" text-anchor="middle" font-size="${who.length > 1 ? 38 : 52}" fill="${c}">${esc(letters(name))}</text>`; }).join(""),
-    plaat: (who) => `<rect width="100" height="125" fill="#3a0508"/>${disc("#dcab45", "#a87a22", "#d9151b", who.map(([n]) => letters(n)).join("&"), "#fff")}<rect x="27" y="109" width="46" height="9" rx="1.500" fill="#dcab45"/>`,
-  };
-  const frame = (who) => `<span class="frame"><span class="pic"><span class="unseen">${svg(HIDDEN[look("portret")]())}</span><span class="face">${svg(SHOWN[look("portret")](who))}</span></span></span>`;
+  const disc = (back, c, line, label, words, fg) => `<rect width="100" height="125" fill="${back}"/><circle cx="50" cy="62.500" r="44" fill="${c}"/><g fill="none" stroke="${line}" stroke-width=".9">${[40, 36.5, 33, 29.500, 26, 22.500].map((r) => `<circle cx="50" cy="62.500" r="${r}"/>`).join("")}</g><circle cx="50" cy="62.500" r="18" fill="${label}"/><text x="50" y="68.500" text-anchor="middle" font-size="${words.length > 3 ? 11 : 16}" fill="${fg}">${esc(words)}</text>`;
+  const HIDDEN = disc("#1b1b1e", "#0a0a0b", "#2d2d31", "#3a3a40", "?", "#a6a6ae");
+  const SHOWN = (who) => disc("#3a0508", "#dcab45", "#a87a22", "#d9151b", who.map(([n]) => letters(n)).join("&"), "#fff");
+  const frame = (who) => `<span class="frame"><span class="pic"><span class="unseen">${svg(HIDDEN)}</span><span class="face">${svg(SHOWN(who))}</span></span></span>`;
 
   // ---------------------------------------------------------------- the page. prizes: [{ title, ask, who: [[name, which number in the group]], say, you, what, right, song, list: [[song, what's said at the right]], quiet }]
   const names = (p) => p.who.map(([n]) => n).join(" & "), CLOTH = `<i class="cloth"></i>`;
@@ -165,7 +139,7 @@ window.T2kHall = (() => {
     const cols = 3, w = (R - L) / cols, rows = Math.ceil(prizes.length / cols), row = H / rows, h = Math.min(row - 44, (w * .8) / .8), pw = h * .8, gap = (H - rows * (h + 44)) / Math.max(1, rows);
     for (const [i, p] of prizes.entries()) {
       const seen = open.has(p.title), r = Math.floor(i / cols), n = Math.min(cols, prizes.length - r * cols), cx = (L + R) / 2 + (i % cols + .5 - n / 2) * w, top = y + r * (h + 44 + gap);
-      const text = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 100 125" font-family="system-ui, sans-serif" font-weight="800">${seen ? SHOWN[look("portret")](p.who) : HIDDEN[look("portret")]()}</svg>`;
+      const text = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 100 125" font-family="system-ui, sans-serif" font-weight="800">${seen ? SHOWN(p.who) : HIDDEN}</svg>`;
       const img = new Image(); img.src = `data:image/svg+xml,${encodeURIComponent(text)}`; await img.decode();
       g.fillStyle = { goud: "#c4933a", strak: "#f4f4f2", glas: "rgba(255, 255, 255, .35)" }[look("lijst")]; g.fillRect(cx - pw / 2 - 4, top, pw + 8, h + 8); g.drawImage(img, cx - pw / 2, top + 4, pw, h);
       font(12, 600); g.globalAlpha = .75; put(clip(p.title, w - 6), cx, top + h + 23, "center"); g.globalAlpha = 1; font(15, 800); put(seen ? clip(names(p), w - 4) : "?", cx, top + h + 40, "center");

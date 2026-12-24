@@ -173,11 +173,11 @@ const JOBS = {
         for (let n = 0; n < leaves.length; n++) {
           let leaf = leaves[n];
           if (n) key(box, "ArrowDown");
-          const kind = leaf.className.replace(/\b(leaf|in|calm|out|pinned|close|busy|t-\w+)\b/g, "").trim() || leaf.querySelector(".name span")?.textContent || "page", where = `${who}, page ${n} (${kind})`;
+          const kind = leaf.className.replace(/\b(leaf|in|calm|out|pinned|close|busy|crewed|landed|t-\w+)\b/g, "").trim() || leaf.querySelector(".name span")?.textContent || "page", where = `${who}, page ${n} (${kind})`;
           kinds.add(kind);
           if (!(await until(`${where} comes up`, () => leaf.matches(".in") || leaf.closest(".pair") && Math.abs(leaf.getBoundingClientRect().top) < 2))) continue;
           let stage = leaf.closest(".pair") && $(".stage");
-          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged") ? leaf.done : true));
+          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged, .crewed") ? leaf.done : true));
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
           if (leaf.matches(".hall")) {                          // the reel: a cloth, a tap, who won it, on to the next; at the end all of them
             const reel = $(".strook", leaf), all = !window.walked, songs = [], P = $$(".paneel:not(.zaal)", leaf), last = P.length - 1, was = localStorage.getItem("t2k-hall"), fits = (el) => { const d = $(":scope > div", el), r = d.getBoundingClientRect(), b = $(".bolletjes", leaf).getBoundingClientRect().top; return r.top >= -1 && r.bottom <= b + 2 && d.scrollHeight <= d.clientHeight + 2 && [...d.children, ...$$(".takes > *", d)].every((x) => { const q = x.getBoundingClientRect(); return !q.height || (q.bottom <= b + 2 && q.left >= -1 && q.right <= innerWidth + 1); }); };
@@ -216,6 +216,13 @@ const JOBS = {
             }
           }
           ok(`${where}: no song leads away from Wrapped`, !$("button[data-own], a", leaf));
+          if (leaf.matches(".crewed")) {
+            const it = $(".faint .it", leaf), r = it.getBoundingClientRect(), t = $(".torch", leaf).getBoundingClientRect(), all = $$(".faint span", leaf).map((el) => el.textContent), n = Number($("h2 + .say", leaf).textContent.match(/\d+/)?.[0]);
+            const list = await fetch("data/own-test.json").then((r) => r.json()), him = Engine.people(list.people).find((p) => p.name === $("h2 .fit", leaf).textContent);
+            ok(`${where}: the light is at who it's about`, him && it.textContent === him.initials && Math.abs(t.left + t.width / 2 - r.left - r.width / 2) < 3 && leaf.matches(".landed"), () => `${it.textContent}, ${t.left} ${r.left}`);
+            ok(`${where}: every friend once, and not you`, new Set(all).size === all.length && !all.includes(Engine.people(list.people).find((p) => p.name === who)?.initials), all.join());
+            ok(`${where}: says how many you share`, Number.isFinite(n) && (!$(".rows", leaf) || n === $$(".rows li", leaf).length), $(".say", leaf).textContent);
+          }
           if (/Smaken verschillen/.test(leaf.textContent) && /favoriet/.test(leaf.textContent)) {
             const list = await fetch("data/own-test.json").then((r) => r.json()), him = list.him?.[list.people.find((p) => leaf.textContent.includes(p))], as = ["hem", "haar", "hen"].includes(him) ? ` van ${him}` : "";
             ok(`${where}: whose favourite it is`, leaf.textContent.includes(`Maar deze favoriet${as} ken je vast!`), leaf.textContent);
@@ -352,7 +359,7 @@ const JOBS = {
     const mosaic = leaves[cal + 1]; ok("the covers start again", !mosaic.matches(".calm") || $(".wall").style.visibility === "hidden"); await until("and pop up once more", () => mosaic.popped && performance.now() > mosaic.popped && $$(".wall button").length && $$(".head .on").length === 2, 15000); ok("and then a moment before the light starts to look", !$(".stage").matches(".seeking, .asked")); await until("which made the list", () => $(".stage").matches(".asked") && $(".wall").answer, 30000);
     await swipe(1); await swipe(-1); ok("seen to the end: they stand still", mosaic.matches(".calm") && $$(".wall button").length);
     // a page of its own: the booth, your age, the world
-    for (const [name, until2] of [[".aged", (l) => l.done], [".world", (l) => l.matches(".pinned")]]) {
+    for (const [name, until2] of [[".aged", (l) => l.done], [".crewed", (l) => l.done], [".world", (l) => l.matches(".pinned")]]) {
       const i = leaves.findIndex((l) => l.matches(name)), l = leaves[i];
       await goTo(i); await goTo(i + 1); ok(`${name}: left too soon, so not at its end`, !l.matches(".calm") && !until2(l));
       await goTo(i); ok(`${name}: starts again`, !l.matches(".calm") && !until2(l)); await until(`${name}: to its end`, () => until2(l), 20000); await wait(2600);

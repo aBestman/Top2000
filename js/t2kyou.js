@@ -286,6 +286,8 @@ window.T2kYou = (() => {
   // only those of this year. Muzikale match and Smaken verschillen: only those who voted this year. "This year" is the one Wrapped is about.
   // fresh(list): the first song of it that no card before it plays (or just the first; the first card picks last); fresh(list, true): any of those, by chance.
   const at = (f) => (s) => [s, f.nl(s) ? `#${num(f.nl(s))}` : "–"];
+  // Your friends who voted this year, for the light that looks for one of them (js/t2kcrew.js): in the order of the list, not of the matches.
+  const crewOf = (f, o) => { const all = hooks.lists().own.people, l = f.pairs.map((p) => ({ name: p.name, initials: esc(p.initials), look: all.findIndex((x) => x.name === p.name) })).sort((a, b) => a.look - b.look); return { all: l, to: l.findIndex((p) => p.name === o.name) }; };
   const ranked = (f, list) => [...list].sort((a, b) => f.rank(a) - f.rank(b));          // by place in the Top 2000, the others last
   const STORY = [
     (f, fresh) => ({ title: "Stemmen", value: num(f.votes), unit: `in ${num(f.years.length)} jaar`, text: `Op ${telt(f.mine.length, "nummer", "nummers")}. ${f.first.length === 1 ? "Je nummer één:" : `${num(f.first.length)} daarvan kregen evenveel stemmen:`}`,
@@ -321,11 +323,11 @@ window.T2kYou = (() => {
       const all = ["young", "old", "climbs", "drops", "hip", "world", "fan", "alone"].map((key) => prize(key, f, other)).filter(Boolean);
       return all.length > 1 && { kind: "Eregalerij", hall: all };
     },
-    (f, fresh) => { const o = f.pairs[0]; return o?.shared.length > 0 && { title: "Muzikale match", value: esc(o.name), text: `${telt(o.shared.length, "nummer", "nummers")} gemeen, de beste match.`, list: ranked(f, o.shared).map(at(f)), song: fresh(o.shared, true) }; },
+    (f, fresh) => { const o = f.pairs[0]; return o?.shared.length > 0 && { title: "Muzikale match", value: esc(o.name), text: `${telt(o.shared.length, "nummer", "nummers")} gemeen, de beste match.`, crew: crewOf(f, o), list: ranked(f, o.shared).map(at(f)), song: fresh(o.shared, true) }; },
     (f, fresh) => {
       if (f.pairs.length < 2) return null;
       const o = f.pairs.at(-1), s = fresh(f.theirs(o.name)), him = ["hem", "haar", "hen"].includes(o.him) ? ` van ${o.him}` : "";      // him: filled in by hand in the yearly tool, never guessed from a name
-      return { title: "Smaken verschillen", value: esc(o.name), text: `Jullie hebben ${o.shared.length ? "bijna " : ""}niets gemeen!${s ? ` Maar deze favoriet${him} ken je vast!` : ""}`, song: s, plays: true };
+      return { title: "Smaken verschillen", value: esc(o.name), crew: crewOf(f, o), text: `Jullie hebben ${o.shared.length ? "maar " : ""}${telt(o.shared.length, "nummer", "nummers")} gemeen!${s ? ` Maar deze favoriet${him} ken je vast!` : ""}`, song: s, plays: true };
     },
     // The last one: everything in short, over the cover of your number one.
     (f) => ({ kind: "in het kort", title: `Jouw ${f.year} in het kort`, value: esc(f.who.name), art: f.first[0], sum: [
@@ -519,10 +521,11 @@ window.T2kYou = (() => {
     tells.style.translate = `0 ${mid(box.from, box.to, rise).toFixed(1)}px`; first.style.opacity = tell; first.style.scale = mid(.8, 1, tell); best.style.opacity = list; best.style.visibility = list ? "" : "hidden"; best.style.translate = `0 ${((1 - list) * 14).toFixed(1)}px`;
     return (leaf.done = ms >= AGE.all);
   }
+  const RUNS = ".tried, .aged, .crewed", drawn = (l) => (l.matches(".aged") ? grows : l.matches(".crewed") ? T2kCrew.shine : graphs);      // the pages that are drawn from moment to moment
   let falling = null;                                           // the page where it's on its way
   function falls(leaf) {
     if (falling === leaf) return;
-    falling = leaf; const draws = leaf.matches(".aged") ? grows : graphs;
+    falling = leaf; const draws = drawn(leaf);
     if (leaf.matches(".calm") || matchMedia("(prefers-reduced-motion: reduce)").matches) { draws(leaf, 1e6); return; }
     let ms = -WAIT, before = performance.now();
     const step = (now) => {
@@ -589,6 +592,7 @@ window.T2kYou = (() => {
     if (k === "wereldkaart") return [0, T2kWorld.lasts(tour())];
     if (k === "Muzikale leeftijd" && aged(f)) return [0, WAIT + AGE.all];
     if (k === "you tried") return [0, WAIT + course(f, tried(f)).all];
+    if (k === "Muzikale match" || k === "Smaken verschillen") return [0, WAIT + T2kCrew.lasts(f.pairs.length)];
     return [0, 1200];
   }
   const takes = (i) => { const [still, ms] = lasts(i); return (still + ms / pace(i)) / 1000; };
@@ -1229,7 +1233,7 @@ window.T2kYou = (() => {
       <div class="ages"><svg aria-hidden="true"></svg><div class="tens"></div>${vote(young, "young")}${vote(old, "old")}<div class="tells"><div class="first"><small>${f.age}</small><h2>${value} <small>${unit}</small></h2></div><div class="best"><p class="say">${said(f, f.fav[0])}</p>${slab(list)}</div></div></div></div>${tune(quiet ? null : s)}</section>`;
     };
     const slab = (list, all, s) => `<div class="slab"><ul class="rows${all ? " all" : ""}"${all ? "" : ' tabindex="0"'}>${list.map(([x, r]) => `<li><div class="srow${x === s ? " on" : ""}" data-own="${x.id}"><span><b>${esc(x.t)}</b> <small>${esc(x.a)}</small></span>${r ? `<em>${r}</em>` : ""}</div></li>`).join("")}</ul></div>`;
-    const leaf = ({ title, value, unit, text, list, all, sum, art, quiet, plays, song: s }) => `<section class="leaf"${s || art ? ` data-cover="${(s || art).id}"` : ""}><div><p class="name"><span>${title}</span>${sum ? "" : `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`}</p>${big(value, unit)}${text ? `<p class="say">${text}</p>` : ""}${sum ? `<div class="slab"><ul class="rows sum" tabindex="0">${sum.map(([k, v]) => `<li><span>${k}</span><em>${v}</em></li>`).join("")}</ul></div><div class="end"><button type="button" class="do" data-share>${SHARE}Delen</button><button type="button" class="small" data-again>Opnieuw</button></div>${other.length ? `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">Jouw ${y}</button>`).join("")}</div>` : ""}` : ""}${sum || plays ? `<p class="plays" aria-live="off"><i><u></u><u></u><u></u></i><span></span></p>` : ""}${list ? slab(list, all, s) : ""}</div>${tune(quiet ? null : s)}</section>`;
+    const leaf = ({ title, value, unit, text, list, all, sum, art, quiet, plays, crew, song: s }) => `<section class="leaf${crew ? " crewed" : ""}"${s || art ? ` data-cover="${(s || art).id}"` : ""}><div><p class="name"><span>${title}</span>${sum ? "" : `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`}</p>${crew ? T2kCrew.html(crew.all, crew.to) : ""}${big(value, unit)}${text ? `<p class="say">${text}</p>` : ""}${sum ? `<div class="slab"><ul class="rows sum" tabindex="0">${sum.map(([k, v]) => `<li><span>${k}</span><em>${v}</em></li>`).join("")}</ul></div><div class="end"><button type="button" class="do" data-share>${SHARE}Delen</button><button type="button" class="small" data-again>Opnieuw</button></div>${other.length ? `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">Jouw ${y}</button>`).join("")}</div>` : ""}` : ""}${sum || plays ? `<p class="plays" aria-live="off"><i><u></u><u></u><u></u></i><span></span></p>` : ""}${list ? slab(list, all, s) : ""}</div>${tune(quiet ? null : s)}</section>`;
     $("#extra").innerHTML = `<div class="story${on ? " dressed" : ""}" id="leaves" tabindex="0" aria-label="Wrapped, veeg omhoog voor de volgende pagina">${cover}${who && on ? loud : ""}${who ? calendar(f.year) : ""}${skipped ? skip : ""}${pair ? walled(acts, tune) : ""}${list.slice(acts.length).map((c) => (c.tried ? fallen(c) : c.missed ? missed(c) : c.aged ? age(c) : c.world ? globe() : c.hall ? T2kHall.page(c.hall, (told.hung ||= new Set()), `<button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding">${SHARE}</button>`, TRIAL) : leaf(c)).replace('class="leaf', `class="leaf t-${c.tone}`)).join("")}</div>${who ? `<div class="dotsv" aria-hidden="true">${"<i></i>".repeat(told.kinds.length)}</div>` : ""}${who ? `<i class="swipe goon" aria-hidden="true"></i><i class="fills" aria-hidden="true"><b></b></i>` : ""}${TRIAL && who ? `<b class="nr" aria-hidden="true"></b><div class="waits" role="group" aria-label="Autoplay van deze slide"><label><input type="checkbox">Autoplay</label><input type="range" min="0.5" max="15" step="0.5" aria-label="Autoplay in seconden"><b></b><button type="button" data-lock aria-label="Slide op slot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg></button></div>` : ""}${TRIAL && pair ? T2kRad.html() : ""}${TRIAL && who ? `<div class="tempo" role="group" aria-label="Snelheid van de animaties"><button type="button" data-scale="page">Slide <b></b></button><button type="button" data-scale="all">Alles <b></b></button><input type="range" min="1" max="10" step="0.1" aria-label="Snelheid"></div><button type="button" class="reset replay" data-replay aria-label="Speel deze pagina opnieuw af" title="Speel deze pagina opnieuw af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" class="reset" data-again aria-label="Terug naar het begin" title="Terug naar het begin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.3 6.2M4 5.5V11h5.5"/></svg></button>` : ""}`;
     if (TRIAL) $("#extra").insertAdjacentHTML("beforeend", `<button type="button" class="devs" role="switch" aria-label="Dev-modus" title="Dev-modus"><i></i></button>`);
     showDev();
@@ -1243,13 +1247,13 @@ window.T2kYou = (() => {
     const calm = (i) => {
       const l = leaves[i]; l.classList.add("calm");
       if (l.matches(".intro")) place(l, END); else if (l.matches(".mosaic")) { stage.classList.add("calm"); if (l.up && stage.querySelector(".wall button")) sifted(stage); }
-      else if (l.matches(".tried")) graphs(l, 1e6); else if (l.matches(".aged")) grows(l, 1e6); else if (l.matches(".world")) shine(l, "end");
+      else if (l.matches(".tried")) graphs(l, 1e6); else if (l.matches(".aged, .crewed")) drawn(l)(l, 1e6); else if (l.matches(".world")) shine(l, "end");
     };      // as it ends, also while it slides in
     // A page you left before it had shown everything starts all over when you come back; only what you saw to its end stands still from then on.
     const played = (l) => (l.matches(".cover") ? performance.now() - since > 1000 : l.matches(".spin") ? stage.matches(".calls") : shown(l));
     const rewind = (l) => {
       l.classList.remove("calm", "pinned");
-      if (l.matches(".intro")) { intro = null; place(l, 0); } else if (l.matches(".tried, .aged")) { falling = null; (l.matches(".aged") ? grows : graphs)(l, 0); }
+      if (l.matches(".intro")) { intro = null; place(l, 0); } else if (l.matches(RUNS)) { falling = null; drawn(l)(l, 0); }
     };
     told.over = () => here !== null && (told.seen.has(here) || played(leaves[here]));
     const arrive = (i) => {
@@ -1261,7 +1265,7 @@ window.T2kYou = (() => {
       if ($(".nr")) $(".nr").textContent = nrOf(told.kinds[i]);
       const leaf = leaves[i], cal = leaf.matches(".intro");
       for (const l of leaves.slice(i, i + 3)) dress(l);         // this one and the two to come
-      falling = null; if (leaf.matches(".tried, .aged")) falls(leaf);
+      falling = null; if (leaf.matches(RUNS)) falls(leaf);
       if (gallery) { if (leaf === gallery) gallery.hall.arrive(); else gallery.hall.close(); }
       if (leaf.matches(".world")) { if (lamp?.leaf !== leaf) shine(leaf); } else if (lamp && !lamp.done) { lamp.stop(); lamp = null; }
       intro = null; if (cal) roll(leaf);
@@ -1298,7 +1302,7 @@ window.T2kYou = (() => {
     const fill = (ms) => { const el = $(".fills"); from = ms ? performance.now() : 0; el?.style.setProperty("--for", `${ms}ms`); el?.classList.toggle("on", ms > 0); };
     const by = () => (auto && here > 0 && leaves[here + 1] ? Math.max(0, 1000 * waitOf(told.kinds?.[here])) : 0);
     const rest = () => { idle = 0; urge(false); if (from) fill(0); }, touched = () => { free = performance.now() + QUIET; rest(); };
-    const shown = (l) => (l.matches(".cover") ? false : l.matches(".intro") ? Boolean(l.done) : l.matches(".mosaic") ? stage.matches(".asked") && Boolean(stage.querySelector(".wall").answer) : l.matches(".chose") ? Boolean(stage.wheel?.told) : l.matches(".spin") ? stage.matches(".calls:not(.listed)") : l.matches(".tried, .aged") ? Boolean(l.done) : l.matches(".world") ? Boolean(lamp?.done) : l.matches(".missed") ? performance.now() - since > missing(told.f.nearly.slice(0, BARS)).all / pace() : l.matches(".hall") ? l.hall.done() : performance.now() - since > 1200 / pace());
+    const shown = (l) => (l.matches(".cover") ? false : l.matches(".intro") ? Boolean(l.done) : l.matches(".mosaic") ? stage.matches(".asked") && Boolean(stage.querySelector(".wall").answer) : l.matches(".chose") ? Boolean(stage.wheel?.told) : l.matches(".spin") ? stage.matches(".calls:not(.listed)") : l.matches(RUNS) ? Boolean(l.done) : l.matches(".world") ? Boolean(lamp?.done) : l.matches(".missed") ? performance.now() - since > missing(told.f.nearly.slice(0, BARS)).all / pace() : l.matches(".hall") ? l.hall.done() : performance.now() - since > 1200 / pace());
     clearInterval(waiting);
     waiting = setInterval(() => {
       if (!leaves[0].isConnected) return clearInterval(waiting);
@@ -1719,7 +1723,7 @@ window.T2kYou = (() => {
     const k = all.map((el) => { const c = getComputedStyle(el.parentNode); return (el.parentNode.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)) / el.offsetWidth; });
     all.forEach((el, i) => { if (k[i] < 1) el.parentNode.style.setProperty("--fit", (k[i] * 0.99).toFixed(3)); });
   }
-  addEventListener("resize", () => { if (view) fit(); const el = $(".intro"); if (el && !intro) place(el, el.matches(".calm") ? END : 0); const l = $(".tried"); if (l?.matches(".calm, .out")) graphs(l, 1e6); const a = $(".aged"); if (a?.done) grows(a, 1e6); });
+  addEventListener("resize", () => { if (view) fit(); const el = $(".intro"); if (el && !intro) place(el, el.matches(".calm") ? END : 0); const l = $(".tried"); if (l?.matches(".calm, .out")) graphs(l, 1e6); const a = $(".aged"); if (a?.done) grows(a, 1e6); for (const c of document.querySelectorAll(".crewed")) if (c.done) T2kCrew.shine(c, 1e6); });
   function wire() {
     $("#extra").addEventListener("click", (e) => {
       const part = e.target.closest(".votes [data-fate], .votes [data-year]");

@@ -4,7 +4,7 @@
 const VERSION = "top2000-v17";
 const FILES = [
   "./", "index.html", "glass.css",
-  "js/lists.js", "js/t2klink.js", "js/t2kembed.js", "js/t2kworld.js", "js/t2khall.js", "js/t2krad.js", "js/t2kyou.js", "js/t2klist.js",
+  "js/lists.js", "js/t2klink.js", "js/t2kembed.js", "js/t2kworld.js", "js/t2khall.js", "js/t2kcrew.js", "js/t2krad.js", "js/t2kyou.js", "js/t2klist.js",
   "data/top2000.json", "data/top2000_artists.json", "data/world.json",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",
 ];
