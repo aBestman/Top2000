@@ -61,6 +61,8 @@ window.T2kEmbed = (() => {
   // ---------------------------------------------------------------- Apple's clips
   const AT_ONCE = 3, WAIT = 500, READY = 3;                     // clips fetched at the same time; ms before it starts (you may be tapping past the names); how many are unpacked (10 MB each)
   const RISE = .9, LOUD = .75;                                  // s: fading in, while the one before fades out; and how loud: two at a time have to fit
+  let blend = { rise: RISE, out: OUT, loud: 1 };                // how one goes over into the next: s, ms, part of LOUD
+  const mix = ({ rise = RISE, out = OUT, loud = 1 } = {}) => { blend = { rise, out, loud }; };
   let ctx = null, plan = [], started = false, soon = 0, cut = new AbortController();      // plan: the clips of this Wrapped, in order
   // Whatever else is playing has to be quiet. Spotify linked: it's paused when the music starts (T2kLink.quiet). And on Android other apps only stop for a
   // real player, not for the sound we make here: so a player with nothing in it plays along, and the phone does the rest. If that one is stopped by
@@ -155,7 +157,7 @@ window.T2kEmbed = (() => {
   async function clipsOfApple(first) {
     let uri = first, now = null, run = 0;
     const end = (x, s) => { if (!x) return; const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(0, t, s / 4); x.src.stop(t + s * 1.5); };
-    const rise = (x) => { const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(LOUD, t, RISE / 4); };
+    const rise = (x) => { const t = ctx.currentTime; x.gain.gain.cancelScheduledValues(t); x.gain.gain.setTargetAtTime(LOUD * blend.loud, t, blend.rise / 4); };
     return {
       on: () => Boolean(now),
       loadUri(u) { uri = u; },
@@ -166,7 +168,7 @@ window.T2kEmbed = (() => {
         wake();
         try { b = await unpack(it); } catch (e) { if (mine === run) loaded = null; if (e.name !== "AbortError") console.warn(e.message); return; }      // offline, or Apple took it away: what plays goes on
         if (mine !== run || !wanted || document.hidden) return;
-        end(now, OUT / 1000);
+        end(now, blend.out / 1000);
         const src = ctx.createBufferSource(), gain = ctx.createGain();
         src.buffer = b; src.loop = true; gain.gain.value = 0;   // you may stay longer than 30 seconds
         src.connect(gain).connect(ctx.destination); src.start();
@@ -177,7 +179,7 @@ window.T2kEmbed = (() => {
       pause() { ++run; alone(false); if (!now) return; if (document.hidden) ctx.suspend(); else { end(now, OUT / 1000); now = null; } sounds(false); },
       resume() { if (away) return; if (now && now.uri === uri) { wake(); alone(true); rise(now); } else this.play(); },
       touch() { const back = away; away = false; wake(); if (now) alone(true); if (back && now?.uri !== uri) this.play(); },
-      duck(yes) { if (now) now.gain.gain.setTargetAtTime(yes ? LOUD * .16 : LOUD, ctx.currentTime, .12); },
+      duck(yes) { if (now) now.gain.gain.setTargetAtTime(LOUD * blend.loud * (yes ? .16 : 1), ctx.currentTime, .12); },
       close() { ++run; alone(false); away = false; end(now, OUT / 1000); now = null; if (document.hidden) ctx?.suspend(); else setTimeout(() => { if (kind !== "apple") ctx?.suspend(); }, 1000); },
     };
   }
@@ -325,5 +327,5 @@ window.T2kEmbed = (() => {
   const now = () => ({ kind, playing, loaded, kept: packed.size, plan: plan.length });      // for tools/smoke.js
   const song = () => (wanted && playing ? last : null);         // what you hear now
   const ready = (s) => { const url = s && apple() && clipOf(s); if (url && ctx) unpack(url).catch(() => {}); };      // it will be asked for in a moment
-  return { on, song, card, drum, hit, ready, ahead, clip: (s) => clipOf(s), now, stop, how, again };
+  return { on, song, card, drum, hit, ready, mix, ahead, clip: (s) => clipOf(s), now, stop, how, again };
 })();

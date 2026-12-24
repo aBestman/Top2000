@@ -205,7 +205,7 @@ const JOBS = {
           }
           if (leaf.matches(".aged")) {
             const box = $(".ages", leaf), rows = $(".rows", leaf), on = () => $$('.tens [aria-pressed="true"]', box).map((b) => b.dataset.ten).join(), was = on(), other = $$(".tens button:not(:disabled)", box).find((b) => b.dataset.ten !== was), ten = (li) => String(Math.floor($("em", li).textContent / 10) * 10);
-            const under = [...$$(".tens button:not(:disabled)", box), $("li.mine button", rows)].filter(Boolean).filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
+            const under = [...$$(".tens button:not(:disabled)", box), $("li.mine .srow", rows)].filter(Boolean).filter((el) => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2); return !el.contains(hit); });
             ok(`${where}: nothing lies on top of the decades and the list`, !under.length, () => under.map((el) => el.textContent).join(", "));
             ok(`${where}: the list is at your decade`, $$("li.mine", rows).length && $$("li.mine", rows).every((li) => ten(li) === was), was);
             if (other) {
@@ -215,6 +215,7 @@ const JOBS = {
               click(`.tens [data-ten="${was}"]`, box); await wait(400); ok(`${where}: and back`, on() === was);
             }
           }
+          ok(`${where}: no song leads away from Wrapped`, !$("button[data-own], a", leaf));
           const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
           await wait(30);
           const seen = stage || leaf, text = seen.innerText, div = leaf.matches(".intro") ? null : seen.firstElementChild?.matches(".sleeve") ? seen.children[1] : seen.querySelector(":scope > div");
@@ -307,6 +308,13 @@ const JOBS = {
     await swipe(500, 505, 330, 60, stage); ok("and away", !stage.matches(".listed")); same("no other tab from there", q("list"), "story");
     const s = $(".tempo input"); s.value = 6; s.dispatchEvent(new Event("input", { bubbles: true })); ok("the speed slider", Object.keys(JSON.parse(localStorage["t2k-tempos"])).length === 1);
     click("[data-lock]"); ok("a page on its lock", $(".waits.shut") && $(".waits [type=range]").disabled); click("[data-lock]"); ok("and open again", !$(".waits.shut"));
+    // the panel for the wheel, in dev mode
+    { const el = $(".afstel"), was = localStorage["t2k-wheel"], go = (k, v) => { const r = $(`[data-k="${k}"] input`, el); r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); };
+      ok("the wheel has a panel", el && !el.hidden && el.dataset.mode === "shut"); click(".hendel", el); ok("it opens at the sliders of the page", el.dataset.mode === "open" && !$('.lade[data-of="jij"]', el).hidden);
+      go("rem", 3000); go("kop", 500); same("it keeps what differs", localStorage["t2k-wheel"], '{"rem":3000,"kop":500}'); click('[data-do="play"]', el); ok("while it plays only the bar", el.dataset.mode === "folded");
+      await until("it turns again", () => !stage.matches(".spun") && !stage.wheel.own); await until("and brakes in the time you chose", () => stage.wheel.own && stage.wheel.stop); ok("three seconds", Math.abs(stage.wheel.stop - 3000) < 1, stage.wheel.stop);
+      await until("it stops", () => stage.matches(".spun")); ok("the words wait for it", Number(getComputedStyle($$(".duel > div", stage)[1].firstChild).opacity) < .1); await until("the bubble", () => stage.matches(".calls")); ok("the bar shows it", $$(".lanes i", el).length > 8);
+      click('[data-do="fold"]', el); click('[data-do="reset"]', el); ok("everything as it was", !localStorage["t2k-wheel"] && $('[data-k="kop"] input', el).value === "-1400"); click('[data-do="shut"]', el); if (was) localStorage["t2k-wheel"] = was; }
     // the covers under your finger
     $$("[data-again]").at(-1).click(); await wait(300); key(box.isConnected ? box : $("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown");
     const wall = await until("the covers", () => $(".wall button") && $(".mosaic").popped && $(".stage").matches(".asked") && $(".wall").answer && $(".wall"), 30000); await wait(300);
