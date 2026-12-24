@@ -29,6 +29,7 @@ JOBS = {
     "hands": ("hands", {}, "phone", {"link": True}),
     "again": ("again", {}, "phone", {"link": True}),
     "landing": ("landing", {}, "phone", {"link": True}),
+    "real": ("real", {}, "phone", {"link": True, "dev": 0}),      # Wrapped as it is without dev mode (js/t2kdev.js)
     "offline": ("offline", {}, "phone", {"host": "127.0.0.1", "alone": True}),
 }
 JOBS["speed"] = ("speed", {}, "phone", {"link": True, "slow": 4})      # only when you ask for it
@@ -223,7 +224,7 @@ def run(name, port, a, stop=None):
         b.cmd("Page.addScriptToEvaluateOnNewDocument", source=before(o))
         if o.get("slow"): b.cmd("Emulation.setCPUThrottlingRate", rate=o["slow"])
         base = f"http://{o.get('host', 'localhost')}:{port}/"
-        b.cmd("Page.navigate", url=base + "?list=t2k")
+        b.cmd("Page.navigate", url=base + f"?list=t2k&dev={o.get('dev', 1)}")
         for _ in range(200):
             try:
                 if b.js("document.readyState==='complete' && Boolean(window.T2kYou) && location.href!=='about:blank'"): break

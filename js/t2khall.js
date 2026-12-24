@@ -1,5 +1,6 @@
 // The hall of fame in Wrapped (Eregalerij): a reel that goes sideways, a portrait for each prize in the group. First only what the prize is, with a
-// roll of the drums and a cloth over the portrait; tap, and it shows who won it, with a song and the list it's about. At the end of the reel
+// roll of the drums and a cloth over the portrait; tap, and it shows who won it, with a song and mostly the list it's about. Who shares a prize
+// comes from behind the first portrait, and only then: before it nobody can see how many there are. At the end of the reel
 // all the winners hang side by side. Nobody's face is in here: a portrait is a golden record with the winner's letters on its label.
 // How it looks can be tried in dev mode (LOOKS); that's kept on the device (t2k-hall).
 window.T2kHall = (() => {
@@ -13,7 +14,7 @@ window.T2kHall = (() => {
     verder: ["Verder na", 0, 20, 1, 9, (v) => (v ? `${v} s` : "uit")],      // the reel goes on by itself, this long after a winner
   };
   const STORE = "t2k-hall", IDLE = 12000;                       // IDLE: ms you leave a cloth alone before the page may go on without you
-  const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+  const saved = () => T2kDev.kept(STORE);
   const look = (k) => { const v = saved()[k]; return LOOKS[k] ? (LOOKS[k][1][v] ? v : Object.keys(LOOKS[k][1])[0]) : Number.isFinite(v) ? v : SLIDES[k][4]; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -29,8 +30,8 @@ window.T2kHall = (() => {
   const names = (p) => p.who.map(([n]) => n).join(" & "), CLOTH = `<i class="cloth"></i>`;
   const row = ([s, right]) => `<li><div class="srow" data-own="${s.id}"><span><b>${esc(s.t)}</b> <small>${esc(s.a)}</small></span>${right ? `<em>${right}</em>` : ""}</div></li>`;
   function panel(p, open, i) {
-    const list = p.list.filter(([s]) => s !== p.song), f = frame(p.who);
-    return `<section class="paneel${open ? " unveiled" : ""}" data-prize="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><p class="ask">${esc(p.ask)}</p><div class="stand${open ? " open" : ""}">${!open && look("onthulling") === "doek" ? f.replace(/<\/span><\/span>$/, `${CLOTH}</span></span>`) : f}<button type="button" class="small tik"${open ? " hidden" : ""}>Tik voor de winnaar</button>${i ? `<button type="button" class="pijl terug" data-to="${i - 1}" aria-label="Vorige prijs"></button>` : ""}<button type="button" class="pijl" data-to="${i + 1}" aria-label="Volgende prijs"></button></div>
+    const list = p.list.filter(([s]) => s !== p.song), f = frame(p.who.slice(0, 1)), mates = p.who.slice(1).map((w, i) => frame([w]).replace(`class="frame"`, `class="frame mate" style="--i:${i + 1}"`)).join("");
+    return `<section class="paneel${open ? " unveiled" : ""}${list.length ? "" : " ruim"}" data-prize="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><p class="ask">${esc(p.ask)}</p><div class="stand${open ? " open" : ""}"${mates ? ` data-with="${p.who.length}"` : ""}>${mates}${!open && look("onthulling") === "doek" ? f.replace(/<\/span><\/span>$/, `${CLOTH}</span></span>`) : f}<button type="button" class="small tik"${open ? " hidden" : ""}>Tik voor de winnaar</button>${i ? `<button type="button" class="pijl terug" data-to="${i - 1}" aria-label="Vorige prijs"></button>` : ""}<button type="button" class="pijl" data-to="${i + 1}" aria-label="Volgende prijs"></button></div>
       <div class="takes" aria-live="polite"${open ? "" : " inert"}><strong style="--len:${Math.max(5, ...p.who.map(([n], i) => n.length + 2 * i))}">${p.who.map(([n], i) => `<span>${i ? "& " : ""}${esc(n)}</span>`).join("")}</strong><p class="say">${p.say}</p>${p.you ? `<p class="you2">${p.you}</p>` : ""}${p.song ? `<p class="which">${p.what}</p><div class="beam" data-own="${p.song.id}"><span><b>${esc(p.song.t)}</b><small>${esc(p.song.a)}</small></span>${p.right ? `<em>${p.right}</em>` : ""}</div>` : ""}${list.length ? `<div class="slab"><ul class="rows" tabindex="0" aria-label="De nummers">${list.map(row).join("")}</ul></div>` : ""}</div></div></section>`;
   }
   const tile = (p, i, open) => `<li><button type="button" class="work${open ? " open" : ""}" data-to="${i}" aria-label="${esc(open ? `${p.title}: ${names(p)}` : `${p.title}: wie is het?`)}">${frame(open ? p.who : [])}<small>${esc(p.title)}</small><b>${open ? esc(names(p)) : "?"}</b></button></li>`;
@@ -72,11 +73,11 @@ window.T2kHall = (() => {
       if (o.open.has(p().title)) { if (!p().quiet && p().song) o.song(p().song); return; }
       T2kEmbed.ready(p().song);
       if (o.sound() && look("volume")) T2kEmbed.drum(look("roffel") * 1000, look("volume") / 100);
-      if (!still) shaking = first().querySelector(".frame").animate([0, 1, -1, 1, -1, 0].map((k) => ({ rotate: `${k * .9}deg` })), { duration: 260, iterations: Infinity });
+      if (!still) shaking = first().querySelector(".frame:not(.mate)").animate([0, 1, -1, 1, -1, 0].map((k) => ({ rotate: `${k * .9}deg` })), { duration: 260, iterations: Infinity });
       if (shaking) { shaking.playbackRate = .6; setTimeout((s) => { if (s === shaking) s.playbackRate = 1; }, look("roffel") * 600, shaking); }
     }
     function reveal(box) {                                      // box: what holds the .frame that shows itself
-      const pic = box.querySelector(".pic"), cloth = box.querySelector(".cloth"), how = look("onthulling");
+      const pic = box.querySelector(".frame:not(.mate) .pic"), cloth = box.querySelector(".cloth"), how = look("onthulling");
       if (still) { box.classList.add("open"); cloth?.remove(); return; }
       if (how === "draai") {
         pic.animate([{ transform: "perspective(500px) rotateY(0)" }, { transform: "perspective(500px) rotateY(90deg)" }], { duration: 190, easing: "ease-in" }).finished.then(() => { box.classList.add("open"); pic.animate([{ transform: "perspective(500px) rotateY(-90deg)" }, { transform: "perspective(500px) rotateY(0)" }], { duration: 420, easing: "cubic-bezier(.2, 1.5, .5, 1)" }); }, () => {});
@@ -145,5 +146,7 @@ window.T2kHall = (() => {
       font(12, 600); g.globalAlpha = .75; put(clip(p.title, w - 6), cx, top + h + 23, "center"); g.globalAlpha = 1; font(15, 800); put(seen ? clip(names(p), w - 4) : "?", cx, top + h + 40, "center");
     }
   }
-  return { page, start, picture };
+  // What was changed here, for "Kopieer alles" (js/t2kdev.js).
+  const changed = () => Object.fromEntries([...Object.entries(LOOKS).map(([k, [, all]]) => [k, Object.keys(all)[0]]), ...Object.entries(SLIDES).map(([k, x]) => [k, x[4]])].filter(([k, standard]) => look(k) !== standard).map(([k]) => [k, look(k)]));
+  return { page, start, picture, changed };
 })();

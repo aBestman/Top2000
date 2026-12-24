@@ -7,7 +7,8 @@ js/lists.js           the lists and what can be asked about them (Engine.t2k): m
 js/t2klist.js         the lists on screen, tabs, search     js/t2klink.js   settings: lists and Spotify
 js/t2kyou.js          Stats and Wrapped                     js/t2kembed.js  the player that nobody sees     js/t2kworld.js  the map
 js/t2khall.js         the hall of fame in Wrapped: the prizes (PRIZES in js/t2kyou.js) in a reel that goes sideways, a portrait (a golden record) to unveil on each panel with its song and list, all the winners on the last one; its looks for dev mode (t2k-hall)
-js/t2kcrew.js         your friends as drawings in lines, and the light that looks for one of them (Muzikale match, Smaken verschillen)
+js/t2kcrew.js         your friends' names on a wheel that stops at who the page is about (Muzikale match, Smaken verschillen)
+js/t2kdev.js          dev mode in Wrapped: the one switch that takes it out (BUILDING), and "Kopieer alles"
 js/t2krad.js          when what happens at the wheel in Wrapped (sound, words, movement), and the panel to change it in dev mode (t2k-wheel)
 lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kept by sw.js
 data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)
@@ -58,6 +59,14 @@ with a pretend Spotify link, so the covers, the mosaic and the wheel are there; 
   person 0/1, country, place, place's country, lat, lon, "formed" | "born" | "based", MusicBrainz id]], by: { "artist as in
   top2000.json": [index in artists] } }`; a duet has more than one. Wrapped's map counts this year's votes per country with `Engine.t2k.countries(artist)`. Artists that only got votes and never were in the Top 2000 are NOT in it (that
   would show the votes): those are in `votes-db/artist_origins.json`, outside this repository.
+
+## Going live for real, without dev mode
+Dev mode is still there for everybody (the small switch at the bottom left). To take it out:
+1. "Kopieer alles" on the phone where everything was set, and put it in the code: `snelheid` in LOCKED and `autoplay` in AUTO (js/t2kyou.js; `slot` has both: `pace` is
+   the speed as a factor, so 5 + 2 × log2(pace), and `wait` the autoplay), `rad` in SET (js/t2krad.js), `galerij` in LOOKS (the first one counts) and SLIDES (js/t2khall.js), `landing` in `landing` and `yearly` (js/t2kyou.js).
+2. Look at it on localhost with `?dev=0`: that's Wrapped without dev mode, and without what's kept on the device.
+3. `BUILDING = false` in js/t2kdev.js, and a release. On localhost `?dev=1` brings the controls back.
+`tools/test.py real` checks it both before and after. The other checks use the controls, so they open the page with `?dev=1`.
 
 ## The page
 - **The look**: glass.css (rules at the top), for the whole page.

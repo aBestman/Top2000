@@ -1,6 +1,6 @@
 // How sound, words and movement of the wheel in Wrapped (wheel() in js/t2kyou.js) go together: every moment has a name, and in dev mode a panel
 // with a slider for each of them, a bar that shows them in time, and a button to play the page again. What's chosen is kept on the device
-// (t2k-wheel, only what differs); "Kopieer" gives it as text, to put in SET in the end.
+// (t2k-wheel, only what differs); "Kopieer alles" (js/t2kdev.js) gives it as text, to put in SET in the end.
 window.T2kRad = (() => {
   // name: [label, from, to, step, what everybody gets, how it's written, lane in the bar (g sound, t words, b movement)]. In ms, unless it says otherwise.
   const s = (v) => `${(v / 1000).toLocaleString("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`, rel = (v) => (v ? `${v < 0 ? "−" : "+"}${s(Math.abs(v))}` : "0 s"), pct = (v) => `${v}%`;
@@ -31,8 +31,7 @@ window.T2kRad = (() => {
     }],
   };
   const STORE = "t2k-wheel", all = Object.assign({}, ...Object.values(SET).map((x) => x[2]));
-  const read = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
-  let kept = read();
+  let kept = T2kDev.kept(STORE);
   const get = (k) => (Number.isFinite(kept[k]) ? Math.max(all[k][1], Math.min(all[k][2], kept[k])) : all[k][4]);
   function set(k, v) { if (v === all[k][4]) delete kept[k]; else kept[k] = v; if (Object.keys(kept).length) localStorage.setItem(STORE, JSON.stringify(kept)); else localStorage.removeItem(STORE); }
   const full = () => (get("tempo") * 2 * Math.PI) / 60000 / (21 * 2 * Math.PI / 60000 / .0022);      // radians per ms; 21 turns a minute: .0022
@@ -45,10 +44,10 @@ window.T2kRad = (() => {
     <div class="balk"><button type="button" data-do="play" aria-label="Speel af"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></button><div class="lanes" aria-hidden="true"></div><button type="button" data-do="fold" aria-label="Schuiven in- of uitklappen"><i></i></button><button type="button" data-do="shut" aria-label="Sluit">×</button></div>
     <div class="laden"><div class="groepen">${Object.entries(SET).map(([k, [name]]) => `<button type="button" class="hit chip" data-group="${k}">${name}</button>`).join("")}</div>
     ${Object.entries(SET).map(([k, [, about, list]]) => `<div class="lade" data-of="${k}"><p>${about}</p>${Object.entries(list).map(row).join("")}</div>`).join("")}
-    <div class="groepen"><button type="button" class="hit chip" data-do="copy">Kopieer</button><button type="button" class="hit chip" data-do="reset">Alles standaard</button></div></div></div></section>`;
+    <div class="groepen"><button type="button" class="hit chip" data-do="copy">Kopieer alles</button><button type="button" class="hit chip" data-do="reset">Alles standaard</button></div></div></div></section>`;
   let mode = "shut", group = null;                              // shut, open, or folded (only the bar, to see the page); which sliders you see (null: those of the page)
   const busy = () => mode !== "shut";
-  function wire(el, { now, play, say }) {
+  function wire(el, { now, play, copy }) {
     const lanes = el.querySelector(".lanes"); let run = 0, drawn = "";
     const kind = () => { const m = now(); return !m ? null : m.own ? "jij" : m.first ? "begin" : "land"; };
     const show = () => {
@@ -89,11 +88,11 @@ window.T2kRad = (() => {
       else if (what === "shut") mode = "shut"; else if (what === "fold") mode = mode === "open" ? "folded" : "open";
       else if (what === "play") { mode = "folded"; play(); }
       else if (what === "reset") { kept = {}; localStorage.removeItem(STORE); }
-      else if (what === "copy") { const text = Object.keys(kept).length ? JSON.stringify(kept) : "alles standaard"; navigator.clipboard.writeText(`Rad: ${text}`).then(() => say("Gekopieerd", text), () => say("Rad", text)); }
+      else if (what === "copy") copy();
       show();
     });
     el.here = (yes) => { el.hidden = !yes; group = null; show(); };      // you're at a page with the wheel, or not
     show();
   }
-  return { get, full, words, last, html, wire, busy, set };
+  return { get, full, words, last, html, wire, busy, set, changed: () => ({ ...kept }) };
 })();

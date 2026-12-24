@@ -86,6 +86,8 @@ const JOBS = {
     ok("a song that isn't in this edition says so", $(".song.absent .go"));
     click(".song.absent .go"); await wait(600); ok("and leads to the edition it was in", q("year") && $(".song.on")?.dataset.id === String(gone.id), location.search);
     click("#year"); click(`#menu [data-year="${last}"]`); await wait(60); ok("back to the latest edition", !q("year"));
+    for (const text of ["137", "#137"]) { type($("#q"), text); ok(`${text}: the song at that position on top`, $("#hits .hit .ic")?.textContent === "137"); } click("#hits .hit"); await until("and it opens in the list", () => $(".song.on")?.dataset.id === String(songs.find((s) => s.p[yi] === 137).id));
+    type($("#q"), "#2001"); ok("no such position", /Nothing found/.test($("#hits").textContent));
     type($("#q"), "zzzzqq"); ok("nothing found says so", /Nothing found/.test($("#hits").textContent)); key($("#q"), "Escape"); ok("Escape closes the results", $("#hits").hidden);
     type($("#q"), "1975"); click('#hits [data-released="1975"]'); await wait(60);
     same("released in a year", $$(".song:not(.absent)").length, songs.filter((s) => s.y === 1975 && s.p[yi]).length); click("#clear");
@@ -186,9 +188,9 @@ const JOBS = {
             ok(`${where}: nobody has a name yet`, P.length > 1 && P.length < 9 && !P.some((el) => el.matches(".unveiled")) && !$(".work.open", leaf));
             for (let k = 0; k <= last; k += all ? 1 : last) {
               const el = P[k], what = el.dataset.prize; await at(k); ok(`${where}: ${what}: nothing given away`, $$(".takes > *", el).every((x) => getComputedStyle(x).opacity === "0") && getComputedStyle($(".face", el)).visibility === "hidden"); $(".tik", el).click(); await wait(1500);
-              const won = $$("strong span", el).map((x) => x.textContent.replace(/^& /, "")); ok(`${where}: ${what}: who won`, el.matches(".unveiled") && won.length === new Set(won).size && won.length > 0 && won.length < 4 && $$(".takes > *", el).every((x) => getComputedStyle(x).opacity === "1"), won.length); songs.push($(".beam", el)?.dataset.own);
+              const won = $$("strong span", el).map((x) => x.textContent.replace(/^& /, "")); ok(`${where}: ${what}: who won`, el.matches(".unveiled") && won.length === new Set(won).size && won.length > 0 && won.length < 4 && $$(".stand .frame", el).length === won.length && $$(".takes > *", el).every((x) => getComputedStyle(x).opacity === "1"), won.length); songs.push($(".beam", el)?.dataset.own);
               ok(`${where}: ${what}: it fits`, fits(el), () => { const d = $(":scope > div", el); return `${d.scrollHeight} in ${d.clientHeight}; ${[...d.children, ...$$(".takes > *", d)].map((x) => `${x.className || x.tagName} ${Math.round(x.getBoundingClientRect().bottom)}`)} dots ${$(".bolletjes", leaf).getBoundingClientRect().top}`; });
-              const ids = $$(".rows [data-own]", el).map((x) => x.dataset.own); ok(`${where}: ${what}: its songs, each once`, new Set(ids).size === ids.length && !ids.includes(songs.at(-1)));
+              const ids = $$(".rows [data-own]", el).map((x) => x.dataset.own); ok(`${where}: ${what}: its songs, each once`, new Set(ids).size === ids.length && !ids.includes(songs.at(-1)) && (!/Jong van|Oudste|Hipster|Wereld|Einzel/.test(what) || !ids.length));
             }
             ok(`${where}: every prize its own song`, songs.every(Boolean) && new Set(songs).size === songs.length, songs.join());
             await at(P.length); ok(`${where}: at the end the winners side by side`, leaf.hall.done() && $$(".work.open", leaf).length === (all ? P.length : 2) && fits($(".zaal", leaf)) && $$(".work", leaf)[0].getBoundingClientRect().top === $$(".work", leaf)[1].getBoundingClientRect().top); if (all) ok(`${where}: the wall is full`, $(".zaal .ask", leaf).textContent.includes("vol"));
@@ -217,15 +219,16 @@ const JOBS = {
           }
           ok(`${where}: no song leads away from Wrapped`, !$("button[data-own], a", leaf));
           if (leaf.matches(".crewed")) {
-            const it = $(".faint .it", leaf), r = it.getBoundingClientRect(), t = $(".torch", leaf).getBoundingClientRect(), all = $$(".faint span", leaf).map((el) => el.textContent), n = Number($("h2 + .say", leaf).textContent.match(/\d+/)?.[0]);
-            const list = await fetch("data/own-test.json").then((r) => r.json()), him = Engine.people(list.people).find((p) => p.name === $("h2 .fit", leaf).textContent);
-            ok(`${where}: the light is at who it's about`, him && it.textContent === him.initials && Math.abs(t.left + t.width / 2 - r.left - r.width / 2) < 3 && leaf.matches(".landed"), () => `${it.textContent}, ${t.left} ${r.left}`);
-            ok(`${where}: every friend once, and not you`, new Set(all).size === all.length && !all.includes(Engine.people(list.people).find((p) => p.name === who)?.initials), all.join());
+            const n = Number($("h2 + .say", leaf).textContent.match(/\d+/)?.[0]), all = new Set($$(".crew li", leaf).map((el) => el.textContent)), name = $("h2 .fit", leaf).textContent, m = all.size, end = Math.round(T2kCrew.turned(1e6, m)), all2 = [...Array(120).keys()].map((i) => T2kCrew.turned(i * T2kCrew.stops(m) / 119, m));
+            const list = await fetch("data/own-test.json").then((r) => r.json());
+            ok(`${where}: the wheel stops at who it's about, and that's the title`, $(".crew .it", leaf).textContent === name && $$(".crew li", leaf).indexOf($(".crew .it", leaf)) === end + 3 && $$(".crew li", leaf)[3].textContent !== name && leaf.matches(".landed") && getComputedStyle($("h2", leaf)).visibility === "visible" && getComputedStyle($(".crew", leaf)).display === "none", name);
+            ok(`${where}: it stands still first, goes too far and springs back`, all2[5] === 0 && Math.max(...all2) > end + .3 && Math.max(...all2) < end + .5 && all2.at(-1) === end);
+            ok(`${where}: every friend, and not you`, m > 1 && !all.has(who) && [...all].every((x) => list.people.includes(x)), [...all].join());
             ok(`${where}: says how many you share`, Number.isFinite(n) && (!$(".rows", leaf) || n === $$(".rows li", leaf).length), $(".say", leaf).textContent);
           }
           if (/Smaken verschillen/.test(leaf.textContent) && /favoriet/.test(leaf.textContent)) {
-            const list = await fetch("data/own-test.json").then((r) => r.json()), him = list.him?.[list.people.find((p) => leaf.textContent.includes(p))], as = ["hem", "haar", "hen"].includes(him) ? ` van ${him}` : "";
-            ok(`${where}: whose favourite it is`, leaf.textContent.includes(`Maar deze favoriet${as} ken je vast!`), leaf.textContent);
+            const list = await fetch("data/own-test.json").then((r) => r.json()), him = list.him?.[$("h2 .fit", leaf).textContent], as = ["hem", "haar", "hen"].includes(him) ? ` van ${him}` : "";
+            ok(`${where}: whose favourite it is`, $(".say", leaf).textContent.includes(`Maar deze favoriet${as} ken je vast!`), $(".say", leaf).textContent);
           }
           const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
           await wait(30);
@@ -268,7 +271,21 @@ const JOBS = {
     }
     ok("the last page is everything in short", $(".leaf.in .sum"));
     click(".leaf.in [data-again]"); await wait(200); ok("Opnieuw: from the start", $(".leaf.cover").matches(".in") || $("#leaves").scrollTop === 0);
-    ok("the speeds can be copied", $("[data-speeds]"));
+  },
+
+  // ---------------------------------------------------------------- Wrapped without dev mode, on a phone where things were changed before
+  async real() {
+    Object.assign(localStorage, { "t2k-dev": "1", "t2k-tempo": "9", "t2k-tempos": '{"kalender":9}', "t2k-waits": '{"kalender":-5}', "t2k-locks": '{"kalender":{"pace":4,"wait":-5}}', "t2k-wheel": '{"kop":900}', "t2k-hall": '{"lijst":"glas","roffel":3}' });
+    await ask({ reload: "?list=story&dev=0", then: "real2", checks: checks.splice(0) });
+  },
+  async real2() {
+    await ready(); await tab("story"); click(".cover [data-me]"); await wait(100);
+    const gone = () => $$(".devs, .waits, .tempo, .reset, .nr, .trying, .afstel, [data-copy]"), box = $("#leaves");
+    ok("no switch and no controls", !gone().length && !document.body.matches(".dev"), () => gone().map((el) => el.className).join()); ok("what was changed doesn't count", T2kRad.get("kop") === -1400 && !Object.keys(T2kHall.changed()).length);
+    ok("the pages are all there", $$(".leaf").length > 10 && $(".leaf.hall").dataset.lijst === "goud");
+    key(box, "ArrowDown"); await until("the sound", () => $(".leaf.loud.in")); ok("without a switch", !$("#along").getClientRects().length);
+    await until("on by itself: the calendar", () => $(".leaf.intro.in"), 9000); await until("and the mosaic", () => $(".mosaic").getBoundingClientRect().top < 2, 25000);
+    ok("still nothing to set", !gone().length);
   },
 
   // ---------------------------------------------------------------- the first page in all its versions, the page about the sound, and the five countries
@@ -319,6 +336,10 @@ const JOBS = {
     await swipe(500, 505, 330, 60, stage); ok("and away", !stage.matches(".listed")); same("no other tab from there", q("list"), "story");
     const s = $(".tempo input"); s.value = 6; s.dispatchEvent(new Event("input", { bubbles: true })); ok("the speed slider", Object.keys(JSON.parse(localStorage["t2k-tempos"])).length === 1);
     click("[data-lock]"); ok("a page on its lock", $(".waits.shut") && $(".waits [type=range]").disabled); click("[data-lock]"); ok("and open again", !$(".waits.shut"));
+    // one button for everything that was changed
+    { let text = ""; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { text = t; } } }); const was = localStorage["t2k-hall"]; localStorage["t2k-hall"] = '{"roffel":3,"lijst":"goud"}'; T2kRad.set("kop", 500);
+      click(".waits [data-copy]"); await wait(50); const all = JSON.parse(text.slice(text.indexOf("{"))); same("copied: the wheel and the hall", [all.rad, all.galerij], [{ kop: 500 }, { roffel: 3 }]); ok("the speeds and the autoplay", all.snelheid && all.autoplay, text);
+      T2kRad.set("kop", -1400); if (was) localStorage["t2k-hall"] = was; else delete localStorage["t2k-hall"]; }
     // the panel for the wheel, in dev mode
     { const el = $(".afstel"), was = localStorage["t2k-wheel"], go = (k, v) => { const r = $(`[data-k="${k}"] input`, el); r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); };
       ok("the wheel has a panel", el && !el.hidden && el.dataset.mode === "shut"); click(".hendel", el); ok("it opens at the sliders of the page", el.dataset.mode === "open" && !$('.lade[data-of="jij"]', el).hidden);
@@ -357,6 +378,7 @@ const JOBS = {
     await swipe(-1); same("back always works", at(), cal + 1);
     // the covers: left before they were all there, so they start again
     const mosaic = leaves[cal + 1]; ok("the covers start again", !mosaic.matches(".calm") || $(".wall").style.visibility === "hidden"); await until("and pop up once more", () => mosaic.popped && performance.now() > mosaic.popped && $$(".wall button").length && $$(".head .on").length === 2, 15000); ok("and then a moment before the light starts to look", !$(".stage").matches(".seeking, .asked")); await until("which made the list", () => $(".stage").matches(".asked") && $(".wall").answer, 30000);
+    { const songs = new Set(); await until("a finger goes over the covers", () => { const b = $(".showing .at"); if (b && $(".vinger")) songs.add($(".which b").textContent); return songs.size > 2; }, 9000); await until("and the answer is back", () => !$(".showing, .vinger, .wall .at") && $(".which .told"), 9000); }
     await swipe(1); await swipe(-1); ok("seen to the end: they stand still", mosaic.matches(".calm") && $$(".wall button").length);
     // a page of its own: the booth, your age, the world
     for (const [name, until2] of [[".aged", (l) => l.done], [".crewed", (l) => l.done], [".world", (l) => l.matches(".pinned")]]) {

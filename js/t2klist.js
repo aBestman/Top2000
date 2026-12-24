@@ -702,11 +702,15 @@
     return group("Voters", who.map((p) => chip(`data-voter="${esc(p.name)}"`, filter?.voter === p.name, esc(p.name))))
       + group("Released in", [...n].sort((a, b) => a[0] - b[0]).map(([y, c]) => chip(`data-released="${y}" aria-label="${y}, ${c} songs in ${year}"`, filter?.released === y, `${y} <small>${c}</small>`)));
   }
+  function placed(text) {                                       // 12 or #12 in the Top 2000: the song at that position
+    const n = kind === "t2k" && /^#?\s?\d{1,4}$/.test(text) ? Number(text.replace(/\D/g, "")) : 0, s = n && T.songs.find((s) => s?.p[T.years.indexOf(year)] === n);
+    return s ? `<div role="group" aria-label="Position"><h3>Position in ${year}</h3><div role="option" class="hit" data-song="${s.id}"><span class="ic">${n}</span><span class="tx"><b>${esc(s.t)}</b><small>${esc(s.a)}</small></span></div></div>` : "";
+  }
   function suggest(all) {                                       // all: nothing typed yet
-    const text = all === true ? "" : q.value.trim(), top = chips(text);
+    const text = all === true ? "" : q.value.trim(), top = placed(text) + chips(text);
     $("#clear").hidden = !q.value;
     if (!text && !top) return close();
-    const r = text ? Engine.t2k.suggest(text, T) : { artists: [], songs: [] };
+    const r = text && text[0] !== "#" ? Engine.t2k.suggest(text, T) : { artists: [], songs: [] };
     const yi = T.years.indexOf(year);
     const away = (e) => `<span class="away">${e.later ? "First" : "Last"} in ${e.year}</span>`;
     const artists = r.artists.slice(0, 4).map((a) => {
