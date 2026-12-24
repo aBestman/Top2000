@@ -216,6 +216,10 @@ const JOBS = {
             }
           }
           ok(`${where}: no song leads away from Wrapped`, !$("button[data-own], a", leaf));
+          if (/Smaken verschillen/.test(leaf.textContent) && /favoriet/.test(leaf.textContent)) {
+            const list = await fetch("data/own-test.json").then((r) => r.json()), him = list.him?.[list.people.find((p) => leaf.textContent.includes(p))], as = ["hem", "haar", "hen"].includes(him) ? ` van ${him}` : "";
+            ok(`${where}: whose favourite it is`, leaf.textContent.includes(`Maar deze favoriet${as} ken je vast!`), leaf.textContent);
+          }
           const cover = leaf.dataset.cover && linked; if (cover) await wait(60);
           await wait(30);
           const seen = stage || leaf, text = seen.innerText, div = leaf.matches(".intro") ? null : seen.firstElementChild?.matches(".sleeve") ? seen.children[1] : seen.querySelector(":scope > div");

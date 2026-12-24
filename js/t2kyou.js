@@ -324,8 +324,8 @@ window.T2kYou = (() => {
     (f, fresh) => { const o = f.pairs[0]; return o?.shared.length > 0 && { title: "Muzikale match", value: esc(o.name), text: `${telt(o.shared.length, "nummer", "nummers")} gemeen, de beste match.`, list: ranked(f, o.shared).map(at(f)), song: fresh(o.shared, true) }; },
     (f, fresh) => {
       if (f.pairs.length < 2) return null;
-      const o = f.pairs.at(-1), s = fresh(f.theirs(o.name));
-      return { title: "Smaken verschillen", value: esc(o.name), text: `Jullie hebben ${o.shared.length ? "bijna " : ""}niets gemeen!${s ? " Maar deze favoriet ken je vast!" : ""}`, song: s, plays: true };
+      const o = f.pairs.at(-1), s = fresh(f.theirs(o.name)), him = ["hem", "haar", "hen"].includes(o.him) ? ` van ${o.him}` : "";      // him: filled in by hand in the yearly tool, never guessed from a name
+      return { title: "Smaken verschillen", value: esc(o.name), text: `Jullie hebben ${o.shared.length ? "bijna " : ""}niets gemeen!${s ? ` Maar deze favoriet${him} ken je vast!` : ""}`, song: s, plays: true };
     },
     // The last one: everything in short, over the cover of your number one.
     (f) => ({ kind: "in het kort", title: `Jouw ${f.year} in het kort`, value: esc(f.who.name), art: f.first[0], sum: [

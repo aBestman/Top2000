@@ -72,14 +72,14 @@ window.T2kLink = (() => {
       }
       return [...by.values()];
     };                                                          // snap.more: other years, only for someone's own numbers
-    return listed({ name: title || snap.title || "My list", people: snap.people.map(({ name, initials, color }) => ({ name, initials, color })), lists: lists(snap.songs), more: lists(snap.more || []) });
+    return listed({ name: title || snap.title || "My list", people: snap.people.map(({ name, initials, color, him }) => ({ name, initials, color, him })), lists: lists(snap.songs), more: lists(snap.more || []) });
   }
   async function testList() {
     if (!DEV) return null;
     const r = await fetch("data/own-test.json");
     if (!r.ok) return null;
     const f = await r.json();
-    return listed({ ...f, people: Engine.people(f.people) });
+    return listed({ ...f, people: Engine.people(f.people).map((p) => ({ ...p, him: f.him?.[p.name] })) });
   }
   // The list to start with: the one that was open last, if it's remembered.
   async function first() {
