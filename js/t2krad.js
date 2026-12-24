@@ -12,7 +12,7 @@ window.T2kRad = (() => {
       draai: ["Rad gaat draaien", 0, 8000, 50, 2050, s, "b"],
     }],
     jij: ["Jouw nummer", "Het rad draait en remt af. Min is voor stilstand, plus erna.", {
-      tekst: ["Nederland koos", 0, 4000, 50, 200, s], regel: ["Regels na elkaar", 0, 2000, 50, 250, s], fade: ["Dat infaden", 50, 2500, 50, 500, s], zie: ["Zo lang te lezen", 0, 8000, 100, 3000, s], wegt: ["En weg in", 50, 2500, 50, 400, s], optrek: ["Op snelheid in", 100, 4000, 50, 800, s],
+      tekst: ["Nederland koos", 0, 4000, 50, 200, s], regel: ["Regels na elkaar", 0, 2000, 50, 250, s], fade: ["Dat infaden", 50, 2500, 50, 500, s], zie: ["Zo lang te lezen", 0, 8000, 100, 1500, s], wegt: ["En weg in", 50, 2500, 50, 400, s], optrek: ["Op snelheid in", 100, 4000, 50, 800, s],
       tempo: ["Draaisnelheid", 5, 60, 1, 21, (v) => `${v} t/m`], rem: ["Uitrollen", 0, 12000, 100, 3200, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 300, s],
       muziek2: ["Jouw muziek", -6000, 3000, 50, -2000, rel, "g"],
       kop: ["Kop", -5000, 3000, 50, -2600, rel, "t"], getal: ["Plaatsen", -5000, 3000, 50, -1300, rel, "t"], plek: ["Plek", -5000, 3000, 50, -1100, rel, "t"],

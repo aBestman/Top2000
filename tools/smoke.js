@@ -335,7 +335,7 @@ const JOBS = {
     dots.setPointerCapture = () => {}; for (const t of ["pointerdown", "pointermove", "pointerup"]) dots.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 9, clientX: r.left + 10, clientY: y }));
     const stage = $(".stage"), first = await until("the wheel turns with what the country chose", () => stage.wheel?.turns && !stage.matches(".spun") && Number(getComputedStyle($(".duel > div", stage).lastChild).opacity) === 1 && performance.now(), 25000); ok("that's what it says", /^Nederland koos/.test($(".duel > div", stage).textContent));
     await swipe(500, 200, 200, 200, box, 10); same("a swipe up while it turns: it stays", at(), spin); key(box, "ArrowDown"); await wait(300); same("an arrow too", at(), spin);
-    await until("then it goes", () => Number(getComputedStyle($(".duel > div", stage)).opacity) < .9); ok("about three seconds to read it", performance.now() - first > 2400 && performance.now() - first < 3800, performance.now() - first);
+    await until("then it goes", () => Number(getComputedStyle($(".duel > div", stage)).opacity) < .9); ok("about a second and a half to read it", performance.now() - first > 900 && performance.now() - first < 2300, performance.now() - first);
     await until("the dots lead to the wheel, and it stops", () => stage.matches(".calls"), 25000);
     same("the page of that dot", at(), spin);
     await swipe(500, 505, 60, 330, stage); ok("a swipe to the right: all of them", stage.matches(".listed") && $$(".lists li").length > 1);
