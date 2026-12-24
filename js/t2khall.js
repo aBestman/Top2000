@@ -1,16 +1,19 @@
-// The hall of fame in Wrapped (Eregalerij): a wall of portraits, one for each prize in the group, and nobody knows yet of whom. Tap one: a roll of
-// the drums, the portrait shows who won it, with a song that belongs to it. What you've seen stays on the wall, so you fill it one by one.
-// Nobody's face is in here: a portrait is a drawing, with something of its own for everybody (headphones, a hat, ...).
+// The hall of fame in Wrapped (Eregalerij): a reel that goes sideways, a portrait for each prize in the group. First only what the prize is, with a
+// roll of the drums and a cloth over the portrait; tap, and it shows who won it, with a song and the list it's about. At the end of the reel
+// all the winners hang side by side. Nobody's face is in here: a portrait is a drawing, with something of its own for everybody (headphones, a hat, ...).
 // How it looks can be tried in dev mode (LOOKS); that's kept on the device (t2k-hall).
 window.T2kHall = (() => {
   const LOOKS = {                                               // the first one is what everybody gets
     portret: ["Portret", { buste: "Buste", letter: "Letters", plaat: "Gouden plaat" }],
     lijst: ["Lijst", { goud: "Goud", strak: "Strak", glas: "Glas" }],
     onthulling: ["Onthulling", { doek: "Doek", draai: "Draai", spot: "Spot" }],
-    podium: ["Podium", { groot: "Groot", muur: "Aan de muur" }],
+    muur: ["Slot", { vier: "4 naast elkaar", twee: "2 naast elkaar" }],
   };
-  const SLIDES = { roffel: ["Roffel", .5, 3.5, .1, 1.7, (v) => `${v.toLocaleString("nl-NL")} s`], volume: ["Volume", 0, 100, 5, 60, (v) => (v ? `${v}%` : "uit")] };      // name, from, to, step, what everybody gets, how it's written
-  const STORE = "t2k-hall", IDLE = 12000;                       // IDLE: ms you leave the wall alone before the page may go on without you
+  const SLIDES = {                                              // name, from, to, step, what everybody gets, how it's written
+    roffel: ["Roffel", .5, 3.5, .1, 1.7, (v) => `${v.toLocaleString("nl-NL")} s`], volume: ["Volume", 0, 100, 5, 60, (v) => (v ? `${v}%` : "uit")],
+    verder: ["Verder na", 0, 20, 1, 9, (v) => (v ? `${v} s` : "uit")],      // the reel goes on by itself, this long after a winner
+  };
+  const STORE = "t2k-hall", IDLE = 12000;                       // IDLE: ms you leave a cloth alone before the page may go on without you
   const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
   const look = (k) => { const v = saved()[k]; return LOOKS[k] ? (LOOKS[k][1][v] ? v : Object.keys(LOOKS[k][1])[0]) : Number.isFinite(v) ? v : SLIDES[k][4]; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -48,42 +51,50 @@ window.T2kHall = (() => {
   };
   const frame = (who) => `<span class="frame"><span class="pic"><span class="unseen">${svg(HIDDEN[look("portret")]())}</span><span class="face">${svg(SHOWN[look("portret")](who))}</span></span></span>`;
 
-  // ---------------------------------------------------------------- the page. prizes: [{ title, ask, who: [[name, which number in the group]], say, you, what, right, song, quiet }]
-  const names = (p) => p.who.map(([n]) => n).join(" & ");
-  const tile = (p, open) => `<li><button type="button" class="work${open ? " open" : ""}" data-work="${esc(p.title)}" aria-label="${esc(open ? `${p.title}: ${names(p)}` : `${p.title}: wie is het?`)}">${frame(open ? p.who : [])}<small>${esc(p.title)}</small><b>${open ? esc(names(p)) : "&nbsp;"}</b></button></li>`;
-  const told = (n, all) => (!n ? "Wie hangt waar? Tik op een portret!" : n < all ? `Nog ${all - n} te onthullen` : "De galerij hangt vol!");
+  // ---------------------------------------------------------------- the page. prizes: [{ title, ask, who: [[name, which number in the group]], say, you, what, right, song, list: [[song, what's said at the right]], quiet }]
+  const names = (p) => p.who.map(([n]) => n).join(" & "), CLOTH = `<i class="cloth"></i>`;
+  const row = ([s, right]) => `<li><button type="button" class="srow" data-own="${s.id}"><span><b>${esc(s.t)}</b> <small>${esc(s.a)}</small></span>${right ? `<em>${right}</em>` : ""}</button></li>`;
+  function panel(p, open) {
+    const list = p.list.filter(([s]) => s !== p.song), f = frame(p.who);
+    return `<section class="paneel${open ? " unveiled" : ""}" data-prize="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><p class="ask">${esc(p.ask)}</p><div class="stand${open ? " open" : ""}">${!open && look("onthulling") === "doek" ? f.replace(/<\/span><\/span>$/, `${CLOTH}</span></span>`) : f}<button type="button" class="small tik"${open ? " hidden" : ""}>Tik voor de winnaar</button></div>
+      <div class="takes" aria-live="polite"${open ? "" : " inert"}><strong style="--len:${Math.max(5, ...p.who.map(([n], i) => n.length + 2 * i))}">${p.who.map(([n], i) => `<span>${i ? "& " : ""}${esc(n)}</span>`).join("")}</strong><p class="say">${p.say}</p>${p.you ? `<p class="you2">${p.you}</p>` : ""}${p.song ? `<p class="which">${p.what}</p><button type="button" class="beam" data-own="${p.song.id}"><span><b>${esc(p.song.t)}</b><small>${esc(p.song.a)}</small></span>${p.right ? `<em>${p.right}</em>` : ""}</button>` : ""}${list.length ? `<div class="slab"><ul class="rows" tabindex="0" aria-label="De nummers">${list.map(row).join("")}</ul></div>` : ""}</div></div></section>`;
+  }
+  const tile = (p, i, open) => `<li><button type="button" class="work${open ? " open" : ""}" data-to="${i}" aria-label="${esc(open ? `${p.title}: ${names(p)}` : `${p.title}: wie is het?`)}">${frame(open ? p.who : [])}<small>${esc(p.title)}</small><b>${open ? esc(names(p)) : "?"}</b></button></li>`;
+  const told = (n, all) => (n < all ? `Nog ${all - n} te onthullen` : "De galerij hangt vol!");
+  const wall = (prizes, open) => prizes.map((p, i) => tile(p, i, open.has(p.title))).join("");
+  const strip = (prizes, open, share) => `${prizes.map((p) => panel(p, open.has(p.title))).join("")}<section class="paneel zaal"><div><p class="name"><span>Eregalerij</span>${share}</p><p class="ask">${told(prizes.filter((p) => open.has(p.title)).length, prizes.length)}</p><ul class="wallet">${wall(prizes, open)}</ul></div></section>`;
   function controls() {
     const chips = Object.entries(LOOKS).map(([k, [name, all]]) => `<div><span>${name}</span>${Object.entries(all).map(([v, t]) => `<button type="button" class="hit chip${look(k) === v ? " on" : ""}" data-look="${k}" data-value="${v}" aria-pressed="${look(k) === v}">${t}</button>`).join("")}</div>`);
     const slides = Object.entries(SLIDES).map(([k, [name, from, to, step, , write]]) => `<label><span>${name}</span><input type="range" min="${from}" max="${to}" step="${step}" value="${look(k)}" data-slide="${k}"><b>${write(look(k))}</b></label>`);
     return `<details class="trying styling"><summary>Pas de galerij aan</summary><div class="sheetje">${chips.join("")}${slides.join("")}<div><button type="button" class="hit chip" data-all="shut">Alles dicht</button><button type="button" class="hit chip" data-all="open">Alles open</button></div></div></details>`;
   }
-  const page = (prizes, open, share, trial) => `<section class="leaf hall"><div><p class="name"><span>Eregalerij</span>${share}</p><p class="ask">${told(prizes.filter((p) => open.has(p.title)).length, prizes.length)}</p><ul class="wallet">${prizes.map((p) => tile(p, open.has(p.title))).join("")}</ul></div><div class="podium" hidden></div>${trial ? controls() : ""}</section>`;
+  const page = (prizes, open, share, trial) => `<section class="leaf hall"><div class="strook">${strip(prizes, open, share)}</div><nav class="bolletjes" aria-label="Eregalerij">${[...prizes.map((p) => p.title), "Eregalerij"].map((t, i) => `<button type="button" data-to="${i}" aria-label="${esc(t)}"></button>`).join("")}</nav>${trial ? controls() : ""}</section>`;
 
-  // o: { prizes, open (a Set of titles, kept while you're in this Wrapped), pace(), sound(), song(s), dress(leaf) }
+  // o: { prizes, open (a Set of titles, kept while you're in this Wrapped; open.at: where the reel is), sound(), song(s), dress(leaf), lists(leaf): the lists are new }
   function start(leaf, o) {
-    const podium = leaf.querySelector(".podium"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let run = 0, on = null, busy = false, last = performance.now();      // run: which opening this is; on: the prize on the podium; busy: until it's told
-    const work = (p) => [...leaf.querySelectorAll(".work")].find((b) => b.dataset.work === p.title);
-    const styles = () => { leaf.dataset.lijst = look("lijst"); leaf.dataset.podium = look("podium"); };
-    const wall = () => { leaf.querySelector(".wallet").innerHTML = o.prizes.map((p) => tile(p, o.open.has(p.title))).join(""); count(); };
-    const count = () => { leaf.querySelector(".ask").textContent = told(o.prizes.filter((p) => o.open.has(p.title)).length, o.prizes.length); };
-    const move = (el, from, to, ms) => {                        // from where it hangs to the podium, or back
-      if (still || !el || !from.width || !to.width) return Promise.resolve();
-      const back = `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.width / to.width})`;
-      return el.animate([{ transform: back }, { transform: "none" }], { duration: ms, easing: "cubic-bezier(.3, .9, .3, 1)" }).finished.catch(() => {});
-    };
-    const rect = (el) => el.getBoundingClientRect();
-    function shake(el, ms) {                                    // more and more, until the last beat
-      if (still) return;
-      const n = Math.max(6, Math.round(ms / 45));
-      el.animate(Array.from({ length: n + 1 }, (_, i) => { const k = i === n ? 0 : (i / n) ** 1.5; return { rotate: `${(i % 2 ? 1 : -1) * 2.2 * k}deg`, scale: 1 + .06 * k }; }), { duration: ms });
+    const reel = leaf.querySelector(".strook"), share = leaf.querySelector(".share").outerHTML, still = matchMedia("(prefers-reduced-motion: reduce)").matches, set = leaf.querySelector(".styling"), END = o.prizes.length;
+    let at = o.open.at || 0, here = false, last = 0, since = 0, timer = 0, next = 0, shaking = null;      // here: the page is on screen; last: when you touched it; since: when this winner came
+    const panels = () => [...reel.children], first = () => panels()[at], p = () => o.prizes[at];
+    const styles = () => { leaf.dataset.lijst = look("lijst"); leaf.dataset.muur = look("muur"); };
+    const dots = () => [...leaf.querySelector(".bolletjes").children].forEach((b, i) => { b.classList.toggle("on", i === at); b.classList.toggle("had", i < END && o.open.has(o.prizes[i].title)); });
+    const go = (i, how = "smooth") => reel.scrollTo({ left: Math.max(0, Math.min(END, i)) * reel.clientWidth, behavior: still ? "instant" : how });
+    const quiet = () => { T2kEmbed.drum(0); shaking?.cancel(); shaking = null; };
+    function paint() { reel.innerHTML = strip(o.prizes, o.open, share); styles(); dots(); o.dress(leaf); o.lists(leaf); }
+    function count() { const z = reel.querySelector(".zaal"); z.querySelector(".ask").textContent = told(o.prizes.filter((x) => o.open.has(x.title)).length, END); z.querySelector(".wallet").innerHTML = wall(o.prizes, o.open); dots(); }
+    function enter() {                                          // the reel stands still here
+      o.open.at = at; last = since = performance.now(); dots(); quiet();
+      if (!here || at === END) return;
+      if (o.open.has(p().title)) { if (!p().quiet && p().song) o.song(p().song); return; }
+      T2kEmbed.ready(p().song);
+      if (o.sound() && look("volume")) T2kEmbed.drum(look("roffel") * 1000, look("volume") / 100);
+      if (!still) shaking = first().querySelector(".frame").animate([0, 1, -1, 1, -1, 0].map((k) => ({ rotate: `${k * .9}deg` })), { duration: 260, iterations: Infinity });
+      if (shaking) { shaking.playbackRate = .6; setTimeout((s) => { if (s === shaking) s.playbackRate = 1; }, look("roffel") * 600, shaking); }
     }
-    function reveal(box, how) {                                 // box: the .frame that shows itself
-      const pic = box.querySelector(".pic"), cloth = box.querySelector(".cloth");
+    function reveal(box) {                                      // box: what holds the .frame that shows itself
+      const pic = box.querySelector(".pic"), cloth = box.querySelector(".cloth"), how = look("onthulling");
       if (still) { box.classList.add("open"); cloth?.remove(); return; }
       if (how === "draai") {
-        const half = { duration: 190, easing: "ease-in" };
-        pic.animate([{ transform: "perspective(500px) rotateY(0)" }, { transform: "perspective(500px) rotateY(90deg)" }], half).finished.then(() => { box.classList.add("open"); pic.animate([{ transform: "perspective(500px) rotateY(-90deg)" }, { transform: "perspective(500px) rotateY(0)" }], { duration: 420, easing: "cubic-bezier(.2, 1.5, .5, 1)" }); }, () => {});
+        pic.animate([{ transform: "perspective(500px) rotateY(0)" }, { transform: "perspective(500px) rotateY(90deg)" }], { duration: 190, easing: "ease-in" }).finished.then(() => { box.classList.add("open"); pic.animate([{ transform: "perspective(500px) rotateY(-90deg)" }, { transform: "perspective(500px) rotateY(0)" }], { duration: 420, easing: "cubic-bezier(.2, 1.5, .5, 1)" }); }, () => {});
       } else if (how === "doek") {
         box.classList.add("open");
         cloth?.animate([{ transform: "none" }, { transform: "translateY(-5%) scaleX(.94)", offset: .16 }, { transform: "translate(7%, 108%) rotate(9deg) scaleX(.62)" }], { duration: 620, easing: "cubic-bezier(.5, 0, .8, .5)" }).finished.then(() => cloth.remove(), () => {});
@@ -92,68 +103,58 @@ window.T2kHall = (() => {
         pic.animate([{ filter: "brightness(0)" }, { filter: "brightness(2.4)", offset: .18 }, { filter: "brightness(1)" }], { duration: 800, easing: "ease-out" });
       }
     }
-    async function open(p) {
-      if (busy) return;
-      const mine = ++run, b = work(p), before = o.open.has(p.title), big = look("podium") === "groot", how = look("onthulling"), ms = before ? 0 : look("roffel") * 1000;
-      busy = true; on = p; last = performance.now();
-      podium.innerHTML = `<div>${big ? `<h3 style="--len:${Math.max(...p.title.split(" ").map((x) => x.length))}">${esc(p.title)}</h3><p class="ask">${esc(p.ask)}</p><div class="stand">${frame(p.who)}</div>` : ""}<div class="takes" aria-live="polite"><strong style="--len:${Math.max(p.who.length > 2 ? 12 : 5, ...p.who.map(([n], i) => n.length + 2 * i))}">${p.who.map(([n], i) => `<span>${i ? "& " : ""}${esc(n)}</span>`).join("")}</strong><p class="say">${p.say}</p>${p.you ? `<p class="you2">${p.you}</p>` : ""}${p.song ? `<p class="which">${p.what}</p><button type="button" class="beam" data-own="${p.song.id}"><span><b>${esc(p.song.t)}</b><small>${esc(p.song.a)}</small></span>${p.right ? `<em>${p.right}</em>` : ""}</button>` : ""}</div>${big ? `<button type="button" class="small" data-hang>Hang aan de muur</button>` : ""}</div>`;
-      podium.className = `podium${big ? " big" : " low"}`; podium.hidden = false; leaf.classList.toggle("busy", big);
-      if (!big && !before) { const f = b.querySelector(".frame"), pic = f.querySelector(".face"); pic.innerHTML = svg(SHOWN[look("portret")](p.who)); }
-      const box = (big ? podium : b).querySelector(".frame");
-      if (before) box.classList.add("open"); else if (how === "doek") box.querySelector(".pic").insertAdjacentHTML("beforeend", `<i class="cloth"></i>`);
-      if (big) { b.classList.add("away"); move(box, rect(b.querySelector(".frame")), rect(box), 420); }
-      o.dress(leaf);
-      if (ms) {
-        T2kEmbed.ready(p.song);
-        if (o.sound() && look("volume")) T2kEmbed.drum(ms, look("volume") / 100);
-        shake(box, ms);
-        await new Promise((r) => setTimeout(r, ms));
-        if (mine !== run || !leaf.isConnected) return;
-        reveal(box, how); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(18);
-      }
-      if (!p.quiet && p.song) o.song(p.song);
-      o.open.add(p.title); podium.classList.add("unveiled"); count();
-      if (!big) { b.classList.add("open"); b.querySelector("b").textContent = names(p); b.setAttribute("aria-label", `${p.title}: ${names(p)}`); }
-      await new Promise((r) => setTimeout(r, before || still ? 0 : 650));      // no closing it by accident
-      if (mine !== run) return;
-      busy = false; last = performance.now();
+    function unveil() {
+      const el = first(), now = p(); quiet();
+      if (o.sound() && look("volume")) T2kEmbed.hit(look("volume") / 100);
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(18);
+      o.open.add(now.title); reveal(el.querySelector(".stand")); el.classList.add("unveiled"); el.querySelector(".tik").hidden = true; el.querySelector(".takes").inert = false;
+      last = since = performance.now(); next = since; count();
+      if (!now.quiet && now.song) o.song(now.song);
     }
-    function close(quick) {                                     // it goes back to its place, with the name below it
-      if (!on || (busy && !quick)) return;
-      const p = on, from = podium.querySelector(".stand .frame"), was = from && rect(from);
-      ++run; busy = false; on = null; last = performance.now(); T2kEmbed.drum(0); wall();
-      podium.hidden = true; podium.innerHTML = ""; leaf.classList.remove("busy");
-      if (was && !quick) { const el = work(p)?.querySelector(".frame"); if (el) { el.closest("li").style.zIndex = 3; move(el, was, rect(el), 460).then(() => { el.closest("li").style.zIndex = ""; }); } }
-    }
+    reel.addEventListener("scroll", () => {
+      const i = Math.round(reel.scrollLeft / (reel.clientWidth || 1)); last = performance.now(); next = 0;
+      if (i !== at) { quiet(); at = i; dots(); }
+      clearTimeout(timer); timer = setTimeout(() => { if (leaf.isConnected && Math.abs(reel.scrollLeft - at * reel.clientWidth) < 3) enter(); }, 140);
+    }, { passive: true });
+    new ResizeObserver(() => go(at, "instant")).observe(reel);
     leaf.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-work]"), chip = e.target.closest("[data-look]"), all = e.target.closest("[data-all]");
+      const to = e.target.closest("[data-to]"), chip = e.target.closest("[data-look]"), all = e.target.closest("[data-all]");
       last = performance.now();
       if (chip) {
-        localStorage.setItem(STORE, JSON.stringify({ ...saved(), [chip.dataset.look]: chip.dataset.value })); close(true); styles(); wall();
+        localStorage.setItem(STORE, JSON.stringify({ ...saved(), [chip.dataset.look]: chip.dataset.value })); quiet(); paint();
         for (const x of leaf.querySelectorAll(`[data-look="${chip.dataset.look}"]`)) { x.classList.toggle("on", x === chip); x.setAttribute("aria-pressed", x === chip); }
-      } else if (all) { close(true); o.open.clear(); if (all.dataset.all === "open") for (const p of o.prizes) o.open.add(p.title); wall(); }
-      else if (b) { if (on && !busy) close(true); open(o.prizes.find((p) => p.title === b.dataset.work)); }
-      else if (e.target.closest(".podium") && !e.target.closest(".beam")) close();
+      } else if (all) { quiet(); o.open.clear(); if (all.dataset.all === "open") for (const x of o.prizes) o.open.add(x.title); paint(); go(all.dataset.all === "open" ? END : 0); }
+      else if (to) go(Number(to.dataset.to));
+      else if (at < END && e.target.closest(".paneel") === first() && !e.target.closest(".beam, .slab")) { if (!o.open.has(p().title)) unveil(); else if (performance.now() - since > 700) go(at + 1); }
     });
     leaf.addEventListener("input", (e) => {
       const k = e.target.dataset.slide; if (!k) return;
       localStorage.setItem(STORE, JSON.stringify({ ...saved(), [k]: Number(e.target.value) })); e.target.nextElementSibling.textContent = SLIDES[k][5](Number(e.target.value));
     });
-    const set = leaf.querySelector(".styling");                 // no other page or tab from there
+    for (const t of ["pointerdown", "touchmove", "wheel"]) leaf.addEventListener(t, () => { last = performance.now(); if (next) next = last; }, { capture: true, passive: true });
+    reel.addEventListener("pointerdown", (e) => e.stopPropagation());      // sideways is the reel, not another tab
     if (set) for (const t of ["pointerdown", "touchstart", "touchmove", "touchend", "wheel"]) set.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
-    styles();
-    leaf.hall = { close: () => close(true), arrive: () => { last = performance.now(); }, done: () => !on && !set?.open && (o.prizes.every((p) => o.open.has(p.title)) || performance.now() - last > IDLE), busy: () => busy };
+    const ticking = setInterval(() => {                         // the winner has been there for a while: on to the next
+      if (!leaf.isConnected) return clearInterval(ticking);
+      if (here && next && !document.hidden && !set?.open && look("verder") && performance.now() - next > look("verder") * 1000) { next = 0; go(at + 1); }
+    }, 200);
+    styles(); dots();
+    leaf.hall = {
+      close: () => { if (here) { here = false; next = 0; quiet(); } },
+      arrive: () => { here = true; go(at, "instant"); clearTimeout(timer); timer = setTimeout(() => here && enter(), 650); last = performance.now(); },
+      done: () => !set?.open && (at === END || (!o.open.has(p().title) && performance.now() - last > IDLE)),
+    };
   }
 
   // For the image you share: g is the canvas, the wall in a box from L to R, from y on, H high. Only who you've seen.
   async function picture(g, prizes, open, { L, R, y, H, font, put, clip }) {
-    const cols = 3, w = (R - L) / cols, rows = Math.ceil(prizes.length / cols), row = H / rows, h = row - 44, pw = h * .8;
+    const cols = 3, w = (R - L) / cols, rows = Math.ceil(prizes.length / cols), row = H / rows, h = Math.min(row - 44, (w * .8) / .8), pw = h * .8, gap = (H - rows * (h + 44)) / Math.max(1, rows);
     for (const [i, p] of prizes.entries()) {
-      const seen = open.has(p.title), r = Math.floor(i / cols), n = Math.min(cols, prizes.length - r * cols), cx = (L + R) / 2 + (i % cols + .5 - n / 2) * w, top = y + r * row;
+      const seen = open.has(p.title), r = Math.floor(i / cols), n = Math.min(cols, prizes.length - r * cols), cx = (L + R) / 2 + (i % cols + .5 - n / 2) * w, top = y + r * (h + 44 + gap);
       const text = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 100 125" font-family="system-ui, sans-serif" font-weight="800">${seen ? SHOWN[look("portret")](p.who) : HIDDEN[look("portret")]()}</svg>`;
       const img = new Image(); img.src = `data:image/svg+xml,${encodeURIComponent(text)}`; await img.decode();
       g.fillStyle = { goud: "#c4933a", strak: "#f4f4f2", glas: "rgba(255, 255, 255, .35)" }[look("lijst")]; g.fillRect(cx - pw / 2 - 4, top, pw + 8, h + 8); g.drawImage(img, cx - pw / 2, top + 4, pw, h);
-      font(11, 600); g.globalAlpha = .75; put(clip(p.title, w - 6), cx, top + h + 22, "center"); g.globalAlpha = 1; font(14, 800); put(seen ? clip(names(p), (n === 1 ? 2 : 1) * w - 6) : "?", cx, top + h + 38, "center");
+      font(12, 600); g.globalAlpha = .75; put(clip(p.title, w - 6), cx, top + h + 23, "center"); g.globalAlpha = 1; font(15, 800); put(seen ? clip(names(p), w - 4) : "?", cx, top + h + 40, "center");
     }
   }
   return { page, start, picture };

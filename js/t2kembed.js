@@ -79,25 +79,36 @@ window.T2kEmbed = (() => {
     }
     if (yes) { if (!asks && ctx?.state === "running") { asks = true; T2kLink.quiet(); } if (still?.paused) still.play().catch(() => {}); } else { asks = false; still?.pause(); }
   }
-  // A roll of the drums, made here: ms long, louder and louder, then a beat and a cymbal. What plays goes quiet for it. 0: stop.
-  let roll = null;
+  // The drums, made here. drum(ms): a roll that grows for that long and then goes on softly (HOLD) until hit(): a beat and a cymbal. drum(0): stop.
+  // What plays goes quiet for it.
+  const HOLD = 7;                                               // s
+  let roll = null, noise = null;
+  const rush = () => { if (!noise) { noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } return noise; };
+  const hiss = (out, at, type, hz, high, long) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = rush(); s.loop = true; f.type = type; f.frequency.value = hz; g.gain.setValueAtTime(high, at); g.gain.exponentialRampToValueAtTime(.0008, at + long); s.connect(f).connect(g).connect(out); s.start(at, Math.random()); s.stop(at + long); };
+  const skin = (out, at, from, to, high, long) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + long * .7); g.gain.setValueAtTime(high, at); g.gain.exponentialRampToValueAtTime(.0008, at + long); o.connect(g).connect(out); o.start(at); o.stop(at + long); };
+  const louder = (loud) => { const out = ctx.createGain(); out.gain.value = loud; out.connect(ctx.destination); return out; };
   function drum(ms, loud = .6) {
-    if (roll) { const r = roll; roll = null; clearTimeout(r.timer); r.out.gain.setTargetAtTime(0, ctx.currentTime, .04); setTimeout(() => r.out.disconnect(), 400); player?.duck?.(false); }
+    if (roll) { const { out, timer } = roll; roll = null; clearInterval(timer); out.gain.setTargetAtTime(0, ctx.currentTime, .03); setTimeout(() => out.disconnect(), 400); player?.duck?.(false); }
     if (!ms) return;
     wake();
-    const out = ctx.createGain(), t0 = ctx.currentTime + .03, end = t0 + ms / 1000, noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    out.gain.value = loud; out.connect(ctx.destination);
-    const hiss = (at, type, hz, high, long) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.frequency.value = hz; g.gain.setValueAtTime(high, at); g.gain.exponentialRampToValueAtTime(.0008, at + long); s.connect(f).connect(g).connect(out); s.start(at, Math.random()); s.stop(at + long); };
-    const skin = (at, from, to, high, long) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + long * .7); g.gain.setValueAtTime(high, at); g.gain.exponentialRampToValueAtTime(.0008, at + long); o.connect(g).connect(out); o.start(at); o.stop(at + long); };
-    for (let t = t0, i = 0; t < end - .05; i++) {               // left, right, left: a bit faster towards the end
-      const k = (t - t0) / (end - t0), high = (.1 + .42 * k ** 1.6) * (i % 2 ? .86 : 1);
-      hiss(t, "bandpass", 1900 + 300 * (i % 2), high, .09); skin(t, 210, 160, high * .5, .07);
-      t += .062 - .018 * k;
-    }
-    hiss(end, "highpass", 5200, .5, 1.5); hiss(end, "bandpass", 1700, .7, .16); skin(end, 130, 46, .95, .38);
-    player?.duck?.(true);
-    roll = { out, timer: setTimeout(() => { roll = null; player?.duck?.(false); }, ms + 1700) };
+    const out = louder(loud), t0 = ctx.currentTime + .05, full = t0 + ms / 1000, end = full + HOLD; let t = t0, i = 0;
+    const mine = (roll = { out, timer: setInterval(() => beats(), 150) });
+    const beats = () => {                                       // left, right, left: a bit faster as it grows; half a second ahead at most
+      if (roll !== mine) return;
+      for (const till = Math.min(end, ctx.currentTime + .5); t < till; i++) {
+        const k = Math.min(1, (t - t0) / (full - t0)), soft = t < full ? 1 : Math.max(.42, 1 - (t - full) * .8) * Math.min(1, (end - t) / 2), high = (.1 + .42 * k ** 1.6) * soft * (i % 2 ? .86 : 1);
+        if (high > .002) { hiss(out, t, "bandpass", 1900 + 300 * (i % 2), high, .09); skin(out, t, 210, 160, high * .5, .07); }
+        t += .062 - .018 * k;
+      }
+      if (t >= end) setTimeout(() => { if (roll === mine) drum(0); }, 600);
+    };
+    beats(); player?.duck?.(true);
+  }
+  function hit(loud = .6) {
+    drum(0); wake();
+    const out = louder(loud), at = ctx.currentTime + .02;
+    hiss(out, at, "highpass", 5200, .5, 1.5); hiss(out, at, "bandpass", 1700, .7, .16); skin(out, at, 130, 46, .95, .38);
+    player?.duck?.(true); setTimeout(() => { if (!roll) player?.duck?.(false); }, 700); setTimeout(() => out.disconnect(), 2000);
   }
   const packed = new Map(), open = new Map();                   // address -> promise of the clip as it came; and unpacked
   function wake() {                                             // the browser wants this in a touch, the first time
@@ -314,5 +325,5 @@ window.T2kEmbed = (() => {
   const now = () => ({ kind, playing, loaded, kept: packed.size, plan: plan.length });      // for tools/smoke.js
   const song = () => (wanted && playing ? last : null);         // what you hear now
   const ready = (s) => { const url = s && apple() && clipOf(s); if (url && ctx) unpack(url).catch(() => {}); };      // it will be asked for in a moment
-  return { on, song, card, drum, ready, ahead, clip: (s) => clipOf(s), now, stop, how, again };
+  return { on, song, card, drum, hit, ready, ahead, clip: (s) => clipOf(s), now, stop, how, again };
 })();

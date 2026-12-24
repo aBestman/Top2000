@@ -177,20 +177,21 @@ const JOBS = {
           kinds.add(kind);
           if (!(await until(`${where} comes up`, () => leaf.matches(".in") || leaf.closest(".pair") && Math.abs(leaf.getBoundingClientRect().top) < 2))) continue;
           let stage = leaf.closest(".pair") && $(".stage");
-          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".mosaic") ? $(".wall button") : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged") ? leaf.done : true));
+          await until(`${where} is ready`, () => (!leaf.isConnected ? true : leaf.matches(".made") ? stage.matches(".asked") && $(".wall").answer : leaf.matches(".chose") ? stage.wheel?.told && stage.wheel.page !== undefined && !stage.wheel.own : leaf.matches(".spin") ? stage.matches(".calls") && stage.wheel.own : leaf.matches(".world") ? leaf.matches(".pinned") : leaf.matches(".tried, .aged") ? leaf.done : true));
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
-          if (leaf.matches(".hall")) {                          // one by one: closed, tapped, told, back on the wall
-            const works = () => $$(".work", leaf), was = localStorage.getItem("t2k-hall"); localStorage.setItem("t2k-hall", JSON.stringify({ roffel: .5 }));
-            ok(`${where}: nobody has a name yet`, works().length > 1 && works().every((b) => !b.matches(".open") && !b.querySelector("b").textContent.trim())); const songs = [];
-            const all = !window.walked, last = works().length - 1; window.walked = true;      // the first one who comes by: every prize; the others: the first and the last
+          if (leaf.matches(".hall")) {                          // the reel: a cloth, a tap, who won it, on to the next; at the end all of them
+            const reel = $(".strook", leaf), all = !window.walked, songs = [], P = $$(".paneel:not(.zaal)", leaf), last = P.length - 1, was = localStorage.getItem("t2k-hall"), fits = (el) => { const d = $(":scope > div", el), r = d.getBoundingClientRect(), b = $(".bolletjes", leaf).getBoundingClientRect().top; return r.top >= -1 && r.bottom <= b + 2 && d.scrollHeight <= d.clientHeight + 2 && [...d.children, ...$$(".takes > *", d)].every((x) => { const q = x.getBoundingClientRect(); return !q.height || (q.bottom <= b + 2 && q.left >= -1 && q.right <= innerWidth + 1); }); };
+            localStorage.setItem("t2k-hall", JSON.stringify({ roffel: .5, verder: 0 })); window.walked = true;      // the first one who comes by: every prize; the others: the first and the last
+            const at = async (i) => { reel.scrollTo({ left: i * reel.clientWidth, behavior: "instant" }); await wait(260); };
+            ok(`${where}: nobody has a name yet`, P.length > 1 && P.length < 9 && !P.some((el) => el.matches(".unveiled")) && !$(".work.open", leaf));
             for (let k = 0; k <= last; k += all ? 1 : last) {
-              const what = works()[k].dataset.work; works()[k].click(); ok(`${where}: ${what}: it covers the page`, (([a, b]) => Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1 && Math.abs(a.width - b.width) < 1)([$(".podium", leaf), leaf].map((el) => el.getBoundingClientRect()))); ok(`${where}: ${what}: nothing given away`, $$(".podium .takes > *", leaf).every((el) => getComputedStyle(el).opacity === "0")); ok(`${where}: ${what}: first the drums`, !$(".podium.unveiled", leaf) && $(".podium", leaf).textContent.includes(what));
-              await until(`${where}: ${what} is told`, () => $(".podium.unveiled", leaf), 4000);
-              const won = $$(".podium strong span", leaf).map((el) => el.textContent.replace(/^& /, "")); ok(`${where}: ${what}: who won`, won.length === new Set(won).size && (what === "Beste muzikale paar" ? won.length === 2 : won.length > 0 && won.length < 4), won.length); songs.push($(".podium .beam", leaf)?.dataset.own);
-              ok(`${where}: ${what}: it fits`, $(".podium > div", leaf).getBoundingClientRect().bottom <= innerHeight + 1 && $(".podium > div", leaf).getBoundingClientRect().top >= -1, () => JSON.stringify($(".podium > div", leaf).getBoundingClientRect()));
-              await wait(720); click(".podium [data-hang]"); await wait(40); ok(`${where}: ${what}: on the wall`, $(".podium", leaf).hidden && works()[k].matches(".open") && works()[k].querySelector("b").textContent === won.join(" & "));
+              const el = P[k], what = el.dataset.prize; await at(k); ok(`${where}: ${what}: nothing given away`, $$(".takes > *", el).every((x) => getComputedStyle(x).opacity === "0") && getComputedStyle($(".face", el)).visibility === "hidden"); $(".tik", el).click(); await wait(1500);
+              const won = $$("strong span", el).map((x) => x.textContent.replace(/^& /, "")); ok(`${where}: ${what}: who won`, el.matches(".unveiled") && won.length === new Set(won).size && won.length > 0 && won.length < 4 && $$(".takes > *", el).every((x) => getComputedStyle(x).opacity === "1"), won.length); songs.push($(".beam", el)?.dataset.own);
+              ok(`${where}: ${what}: it fits`, fits(el), () => { const d = $(":scope > div", el); return `${d.scrollHeight} in ${d.clientHeight}; ${[...d.children, ...$$(".takes > *", d)].map((x) => `${x.className || x.tagName} ${Math.round(x.getBoundingClientRect().bottom)}`)} dots ${$(".bolletjes", leaf).getBoundingClientRect().top}`; });
+              const ids = $$(".rows [data-own]", el).map((x) => x.dataset.own); ok(`${where}: ${what}: its songs, each once`, new Set(ids).size === ids.length && !ids.includes(songs.at(-1)));
             }
-            ok(`${where}: every prize its own song`, songs.every(Boolean) && new Set(songs).size === songs.length, songs.join()); if (all) ok(`${where}: the wall is full`, leaf.hall.done() && $(".ask", leaf).textContent.includes("vol"));
+            ok(`${where}: every prize its own song`, songs.every(Boolean) && new Set(songs).size === songs.length, songs.join());
+            await at(P.length); ok(`${where}: at the end the winners side by side`, leaf.hall.done() && $$(".work.open", leaf).length === (all ? P.length : 2) && fits($(".zaal", leaf)) && $$(".work", leaf)[0].getBoundingClientRect().top === $$(".work", leaf)[1].getBoundingClientRect().top); if (all) ok(`${where}: the wall is full`, $(".zaal .ask", leaf).textContent.includes("vol"));
             was === null ? localStorage.removeItem("t2k-hall") : localStorage.setItem("t2k-hall", was);
           }
           if (leaf.matches(".made")) {                          // the words below the covers: green, red or yellow
@@ -219,8 +220,8 @@ const JOBS = {
           const seen = stage || leaf, text = seen.innerText, div = leaf.matches(".intro") ? null : seen.firstElementChild?.matches(".sleeve") ? seen.children[1] : seen.querySelector(":scope > div");
           ok(`${where}: nothing undefined`, !BAD.test(text), text.match(BAD));
           if (leaf.matches(".cover")) ok(`${where}: clear of the tabs`, Math.max(...[...div.children].map((el) => el.getBoundingClientRect().bottom)) <= $("#tabs").getBoundingClientRect().top, "it runs on below them");
-          else if (div && !stage) ok(`${where}: it all fits`, div.scrollHeight <= div.clientHeight + 4 && div.scrollWidth <= div.clientWidth + 26, () => `${div.scrollWidth} × ${div.scrollHeight} in ${div.clientWidth} × ${div.clientHeight}`);
-          const out = $$("h2, h3, p, b, strong, small, em, button", seen).filter((el) => !el.closest(".lists, .disc, .graph, .strip, .rows, [hidden]") && getComputedStyle(el).visibility !== "hidden").filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); });
+          else if (div && !stage && !leaf.matches(".hall")) ok(`${where}: it all fits`, div.scrollHeight <= div.clientHeight + 4 && div.scrollWidth <= div.clientWidth + 26, () => `${div.scrollWidth} × ${div.scrollHeight} in ${div.clientWidth} × ${div.clientHeight}`);
+          const out = $$("h2, h3, p, b, strong, small, em, button", seen).filter((el) => !el.closest(".lists, .disc, .graph, .strip, .rows, .paneel:not(.zaal), [hidden]") && getComputedStyle(el).visibility !== "hidden").filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); });
           ok(`${where}: nothing sticks out`, !out.length, () => out.map((el) => `${el.tagName}.${el.className} "${el.textContent.slice(0, 30)}"`).join(", "));
           if (!leaf.matches(".skip")) ok(`${where}: has a number (ORDER in js/t2kyou.js)`, /^\d+b?$/.test($(".nr").textContent), $(".nr").textContent);
           if (shots) await ask({ shot: `${i + 1}-${year || "now"}-${String(n).padStart(2, "0")}` });
@@ -283,7 +284,7 @@ const JOBS = {
 
   // ---------------------------------------------------------------- turning the pages by hand: finger, wheel, dots, sideways
   async hands() {
-    localStorage.setItem("t2k-tempo", "10"); localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["kalender", "mozaïek", "lijst gehaald", "land stijgt", "jij stijgt", "land nieuw", "jij nieuw", "land daalt", "jij daalt"].map((k) => [k, -5]))));
+    localStorage.setItem("t2k-tempo", "10"); localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["kalender", "lijst gehaald", "land stijgt", "jij stijgt", "land nieuw", "jij nieuw", "land daalt", "jij daalt"].map((k) => [k, -5]))));
     await ready(); await tab("story"); click(".cover [data-me]"); await wait(300);
     const box = $("#leaves"), at = () => $$(".dotsv i").findIndex((d) => d.matches(".on")), still = async () => { for (let y = -1; y !== box.scrollTop || box.style.scrollSnapType; await wait(60)) y = box.scrollTop; await wait(250); };
     const swipe = async (from, to, x0 = 200, x1 = x0, target = box, steps = 8) => {
@@ -308,7 +309,7 @@ const JOBS = {
     click("[data-lock]"); ok("a page on its lock", $(".waits.shut") && $(".waits [type=range]").disabled); click("[data-lock]"); ok("and open again", !$(".waits.shut"));
     // the covers under your finger
     $$("[data-again]").at(-1).click(); await wait(300); key(box.isConnected ? box : $("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown");
-    const wall = await until("the covers", () => $(".wall button") && $(".mosaic").popped && $(".wall"), 20000); await wait(1200);
+    const wall = await until("the covers", () => $(".wall button") && $(".mosaic").popped && $(".stage").matches(".asked") && $(".wall").answer && $(".wall"), 30000); await wait(300);
     const b = $$("button", wall)[3], c = b.getBoundingClientRect(), o = { bubbles: true, pointerType: "touch", pointerId: 4, clientX: c.x + c.width / 2, clientY: c.y + c.height / 2 };
     b.dispatchEvent(new PointerEvent("pointerdown", o)); ok("a cover tells its song", $(".which b")?.textContent && b.matches(".at")); b.dispatchEvent(new PointerEvent("pointerup", o));
     // sideways: another tab
@@ -327,7 +328,7 @@ const JOBS = {
       touch("touchstart", 500); for (let i = 1; i <= 6; i++) { await wait(16); touch("touchmove", 500 - way * 50 * i); } touch("touchend", 500 - way * 300); await still();
     };
     const goTo = async (i) => { box.scrollTop = leaves[i].offsetTop; await until(`page ${i}`, () => $$(".dotsv i")[i].matches(".on") && at() === i); await wait(150); };
-    const cal = leaves.findIndex((l) => l.matches(".intro")), off = () => localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["mozaïek", "Eregalerij", "Muzikale leeftijd", "niet gehaald", "wereldkaart", "Trouw"].map((k) => [k, -5]))));
+    const cal = leaves.findIndex((l) => l.matches(".intro")), off = () => localStorage.setItem("t2k-waits", JSON.stringify(Object.fromEntries(["lijst gehaald", "Eregalerij", "Muzikale leeftijd", "niet gehaald", "wereldkaart"].map((k) => [k, -5]))));
     // by itself from the calendar to the covers; a swipe in that same moment doesn't go on to the next, a second one does
     box.scrollTop = 0; await wait(200); for (let i = 1; i <= cal; i++) { key(box, "ArrowDown"); await still(); }
     off(); localStorage.setItem("t2k-waits", JSON.stringify({ ...JSON.parse(localStorage["t2k-waits"]), kalender: .5 }));
@@ -336,7 +337,7 @@ const JOBS = {
     await swipe(1); same("and the next one turns the page", at(), cal + 2);
     await swipe(-1); same("back always works", at(), cal + 1);
     // the covers: left before they were all there, so they start again
-    const mosaic = leaves[cal + 1]; ok("the covers start again", !mosaic.matches(".calm") || $(".wall").style.visibility === "hidden"); await until("and pop up once more", () => mosaic.popped && performance.now() > mosaic.popped && $$(".wall button").length && $$(".head .on").length === 2, 15000);
+    const mosaic = leaves[cal + 1]; ok("the covers start again", !mosaic.matches(".calm") || $(".wall").style.visibility === "hidden"); await until("and pop up once more", () => mosaic.popped && performance.now() > mosaic.popped && $$(".wall button").length && $$(".head .on").length === 2, 15000); ok("and then a moment before the light starts to look", !$(".stage").matches(".seeking, .asked")); await until("which made the list", () => $(".stage").matches(".asked") && $(".wall").answer, 30000);
     await swipe(1); await swipe(-1); ok("seen to the end: they stand still", mosaic.matches(".calm") && $$(".wall button").length);
     // a page of its own: the booth, your age, the world
     for (const [name, until2] of [[".aged", (l) => l.done], [".world", (l) => l.matches(".pinned")]]) {
@@ -365,7 +366,7 @@ const JOBS = {
     pick(0); await wait(200); const box = $("#leaves"), leaves = $$(".leaf"), stage = $(".stage");
     const frames = async (what, time) => { const all = []; let last = performance.now(), on = true; const step = (t) => { all.push(t - last); last = t; if (on) requestAnimationFrame(step); }; requestAnimationFrame(step); await wait(time); on = false; all.sort((a, b) => a - b); checks.push([`frames: ${what} (middle, slowest twentieth)`, true, `${Math.round(all[all.length >> 1])}, ${Math.round(all[Math.floor(all.length * .95)])} ms`]); };
     key(box, "ArrowDown"); await wait(300); await frames("the calendar", 4000);
-    key(box, "ArrowDown"); await until("the covers", () => $(".mosaic").popped, 20000); key(box, "ArrowDown"); await wait(1000); await frames("which made the list", 4000);
+    key(box, "ArrowDown"); await until("the covers", () => $(".mosaic").popped, 20000); await until("the light", () => $(".stage").matches(".seeking"), 9000); await frames("which made the list", 4000);
     key(box, "ArrowDown"); await until("the wheel turns", () => stage.wheel?.turns, 20000); await frames("the wheel", 3000);
     key(box, "End"); await wait(1500); key(box, "ArrowUp"); await wait(900); await frames("the searchlight", 4000);
   },
@@ -381,7 +382,7 @@ const JOBS = {
     for (const [i] of all.slice(0, 4)) { await page(i); if (now().loaded !== first && now().playing) other++; }
     ok("other pages have songs of their own", other > 0, String(other)); ok("no player of Spotify", !window.Spotify && !window.SpotifyIframeApi && !$(".dock"));
     { const h = $(".hall"); await page($$(".leaf").indexOf(h)); let hits = 0;      // some of the made-up songs have no clip: then what plays goes on
-      for (let k = 0; k < 4; k++) { const was = now().loaded; $$(".work", h)[k].click(); await wait(500); ok("the drums: the song waits for them", now().loaded === was); await until("the prize", () => $(".podium.unveiled"), 5000); await wait(1200); if (String(T2kEmbed.song()?.id) === $(".podium .beam").dataset.own && now().playing) hits++; click("[data-hang]"); await wait(50); }
+      for (let k = 0; k < 4; k++) { const was = now().loaded, el = $$(".paneel", h)[k]; $(".strook").scrollTo({ left: k * innerWidth, behavior: "instant" }); await wait(700); ok("the drums: the song waits for a tap", now().loaded === was); $(".tik", el).click(); await wait(1200); if (String(T2kEmbed.song()?.id) === $(".beam", el).dataset.own && now().playing) hits++; }
       ok("then the song of the prize", hits > 1, String(hits)); }
     for (const l of $$(".leaf").filter((x) => x.querySelector(".plays"))) { const el = $(".plays", l); await page($$(".leaf").indexOf(l)); await until("a page with a bubble says what plays", () => el.matches(".on"), 6000); ok("and that's the song you hear", $("span", el).textContent === `${T2kEmbed.song()?.t} ${T2kEmbed.song()?.a}` && T2kEmbed.clip(T2kEmbed.song()) === now().loaded, () => el.textContent); }
     await page(0); click("#along"); await wait(600); ok("the sound off: silent and empty", !now().playing && !now().kept, JSON.stringify(now()));
