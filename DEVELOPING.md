@@ -6,6 +6,7 @@ index.html            Wrapped, the Top 2000, your friends' list and Stats, as ta
 js/lists.js           the lists and what can be asked about them (Engine.t2k): matching, labels, countries
 js/t2klist.js         the lists on screen, tabs, search     js/t2klink.js   settings: lists and Spotify
 js/t2kyou.js          Stats and Wrapped                     js/t2kembed.js  the player that nobody sees     js/t2kworld.js  the map
+js/t2khall.js         the hall of fame in Wrapped: the prizes (PRIZES in js/t2kyou.js) as portraits you unveil, its looks for dev mode (t2k-hall)
 lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kept by sw.js
 data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)
 sw.js                 opens without internet                tools/release.ps1  checks and raises the version

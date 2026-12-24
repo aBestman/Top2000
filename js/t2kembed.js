@@ -79,6 +79,26 @@ window.T2kEmbed = (() => {
     }
     if (yes) { if (!asks && ctx?.state === "running") { asks = true; T2kLink.quiet(); } if (still?.paused) still.play().catch(() => {}); } else { asks = false; still?.pause(); }
   }
+  // A roll of the drums, made here: ms long, louder and louder, then a beat and a cymbal. What plays goes quiet for it. 0: stop.
+  let roll = null;
+  function drum(ms, loud = .6) {
+    if (roll) { const r = roll; roll = null; clearTimeout(r.timer); r.out.gain.setTargetAtTime(0, ctx.currentTime, .04); setTimeout(() => r.out.disconnect(), 400); player?.duck?.(false); }
+    if (!ms) return;
+    wake();
+    const out = ctx.createGain(), t0 = ctx.currentTime + .03, end = t0 + ms / 1000, noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    out.gain.value = loud; out.connect(ctx.destination);
+    const hiss = (at, type, hz, high, long) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.frequency.value = hz; g.gain.setValueAtTime(high, at); g.gain.exponentialRampToValueAtTime(.0008, at + long); s.connect(f).connect(g).connect(out); s.start(at, Math.random()); s.stop(at + long); };
+    const skin = (at, from, to, high, long) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + long * .7); g.gain.setValueAtTime(high, at); g.gain.exponentialRampToValueAtTime(.0008, at + long); o.connect(g).connect(out); o.start(at); o.stop(at + long); };
+    for (let t = t0, i = 0; t < end - .05; i++) {               // left, right, left: a bit faster towards the end
+      const k = (t - t0) / (end - t0), high = (.1 + .42 * k ** 1.6) * (i % 2 ? .86 : 1);
+      hiss(t, "bandpass", 1900 + 300 * (i % 2), high, .09); skin(t, 210, 160, high * .5, .07);
+      t += .062 - .018 * k;
+    }
+    hiss(end, "highpass", 5200, .5, 1.5); hiss(end, "bandpass", 1700, .7, .16); skin(end, 130, 46, .95, .38);
+    player?.duck?.(true);
+    roll = { out, timer: setTimeout(() => { roll = null; player?.duck?.(false); }, ms + 1700) };
+  }
   const packed = new Map(), open = new Map();                   // address -> promise of the clip as it came; and unpacked
   function wake() {                                             // the browser wants this in a touch, the first time
     if (!ctx) {
@@ -146,6 +166,7 @@ window.T2kEmbed = (() => {
       pause() { ++run; alone(false); if (!now) return; if (document.hidden) ctx.suspend(); else { end(now, OUT / 1000); now = null; } sounds(false); },
       resume() { if (away) return; if (now && now.uri === uri) { wake(); alone(true); rise(now); } else this.play(); },
       touch() { const back = away; away = false; wake(); if (now) alone(true); if (back && now?.uri !== uri) this.play(); },
+      duck(yes) { if (now) now.gain.gain.setTargetAtTime(yes ? LOUD * .16 : LOUD, ctx.currentTime, .12); },
       close() { ++run; alone(false); away = false; end(now, OUT / 1000); now = null; if (document.hidden) ctx?.suspend(); else setTimeout(() => { if (kind !== "apple") ctx?.suspend(); }, 1000); },
     };
   }
@@ -258,13 +279,13 @@ window.T2kEmbed = (() => {
     if (dock && !asked) timer = setTimeout(() => { if (dock && wanted && !playing && !document.hidden) { asked = true; ask(true); } }, REFUSED);
   }
   // The page you're at: its song, or null (what plays goes on). plays: is the sound on?
-  async function card(s, plays) {
+  async function card(s, plays, soon) {                         // soon: at once, you asked for it
     const mine = ++turn;
     if (!plays()) return;
     if (dock) ask(false);
     if (apple()) fetchAll();
     if (!s) return void make(apple() ? T2kLink.clipAt(FIRST) : OPEN).catch((e) => console.warn(e));      // on the cover already, so that the calendar starts with music
-    await new Promise((r) => setTimeout(r, 350));               // passing by: don't load it
+    if (!soon) await new Promise((r) => setTimeout(r, 350));               // passing by: don't load it
     if (mine !== turn) return;
     try {
       const uri = apple() ? clipOf(s) : s.opens ? OPEN : await T2kLink.look(s);
@@ -292,5 +313,6 @@ window.T2kEmbed = (() => {
   const again = () => { failed = ""; drop(); };                 // try whole songs once more
   const now = () => ({ kind, playing, loaded, kept: packed.size, plan: plan.length });      // for tools/smoke.js
   const song = () => (wanted && playing ? last : null);         // what you hear now
-  return { on, song, card, ahead, clip: (s) => clipOf(s), now, stop, how, again };
+  const ready = (s) => { const url = s && apple() && clipOf(s); if (url && ctx) unpack(url).catch(() => {}); };      // it will be asked for in a moment
+  return { on, song, card, drum, ready, ahead, clip: (s) => clipOf(s), now, stop, how, again };
 })();
