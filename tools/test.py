@@ -64,7 +64,8 @@ def made_up():
         ("Een Lange-Naam van Hiernaast", y, names(long[:60]) + wild[1:5]),
         ("Framboos", y, [slip(t) for t in full[:18]] + wild[:2]), ("Framboos", y - 1, names(out[:12])),
     ]
-    return {"name": "Fruit2000", "people": sorted({w for w, _, _ in lists}), "lists": [{"who": w, "year": y, "tracks": with_ids(t)} for w, y, t in lists]}
+    return {"name": "Fruit2000", "people": sorted({w for w, _, _ in lists}), "lists": [{"who": w, "year": y, "tracks": with_ids(t)} for w, y, t in lists],
+            "more": [{"who": w, "year": x, "tracks": with_ids(t)} for w, x, t in [("Appel", y - 6, full[8:30] + wild[:1]), ("Appel", y - 14, names(inside[700:712])), ("Banaan", y - 6, wild[:2]), ("Citroen", d["years"][0], names(inside[1:9])), ("Citroen", d["years"][1], names([s for s in songs if at(s, 0) and not at(s, 1)][:3] + [s for s in songs if at(s, 1)][:9]))]]}      # years that aren't in the list
 
 
 def with_ids(tracks):

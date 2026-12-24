@@ -54,15 +54,15 @@ window.T2kHall = (() => {
   // ---------------------------------------------------------------- the page. prizes: [{ title, ask, who: [[name, which number in the group]], say, you, what, right, song, list: [[song, what's said at the right]], quiet }]
   const names = (p) => p.who.map(([n]) => n).join(" & "), CLOTH = `<i class="cloth"></i>`;
   const row = ([s, right]) => `<li><button type="button" class="srow" data-own="${s.id}"><span><b>${esc(s.t)}</b> <small>${esc(s.a)}</small></span>${right ? `<em>${right}</em>` : ""}</button></li>`;
-  function panel(p, open) {
+  function panel(p, open, i) {
     const list = p.list.filter(([s]) => s !== p.song), f = frame(p.who);
-    return `<section class="paneel${open ? " unveiled" : ""}" data-prize="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><p class="ask">${esc(p.ask)}</p><div class="stand${open ? " open" : ""}">${!open && look("onthulling") === "doek" ? f.replace(/<\/span><\/span>$/, `${CLOTH}</span></span>`) : f}<button type="button" class="small tik"${open ? " hidden" : ""}>Tik voor de winnaar</button></div>
+    return `<section class="paneel${open ? " unveiled" : ""}" data-prize="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><p class="ask">${esc(p.ask)}</p><div class="stand${open ? " open" : ""}">${!open && look("onthulling") === "doek" ? f.replace(/<\/span><\/span>$/, `${CLOTH}</span></span>`) : f}<button type="button" class="small tik"${open ? " hidden" : ""}>Tik voor de winnaar</button>${i ? `<button type="button" class="pijl terug" data-to="${i - 1}" aria-label="Vorige prijs"></button>` : ""}<button type="button" class="pijl" data-to="${i + 1}" aria-label="Volgende prijs"></button></div>
       <div class="takes" aria-live="polite"${open ? "" : " inert"}><strong style="--len:${Math.max(5, ...p.who.map(([n], i) => n.length + 2 * i))}">${p.who.map(([n], i) => `<span>${i ? "& " : ""}${esc(n)}</span>`).join("")}</strong><p class="say">${p.say}</p>${p.you ? `<p class="you2">${p.you}</p>` : ""}${p.song ? `<p class="which">${p.what}</p><button type="button" class="beam" data-own="${p.song.id}"><span><b>${esc(p.song.t)}</b><small>${esc(p.song.a)}</small></span>${p.right ? `<em>${p.right}</em>` : ""}</button>` : ""}${list.length ? `<div class="slab"><ul class="rows" tabindex="0" aria-label="De nummers">${list.map(row).join("")}</ul></div>` : ""}</div></div></section>`;
   }
   const tile = (p, i, open) => `<li><button type="button" class="work${open ? " open" : ""}" data-to="${i}" aria-label="${esc(open ? `${p.title}: ${names(p)}` : `${p.title}: wie is het?`)}">${frame(open ? p.who : [])}<small>${esc(p.title)}</small><b>${open ? esc(names(p)) : "?"}</b></button></li>`;
   const told = (n, all) => (n < all ? `Nog ${all - n} te onthullen` : "De galerij hangt vol!");
   const wall = (prizes, open) => prizes.map((p, i) => tile(p, i, open.has(p.title))).join("");
-  const strip = (prizes, open, share) => `${prizes.map((p) => panel(p, open.has(p.title))).join("")}<section class="paneel zaal"><div><p class="name"><span>Eregalerij</span>${share}</p><p class="ask">${told(prizes.filter((p) => open.has(p.title)).length, prizes.length)}</p><ul class="wallet">${wall(prizes, open)}</ul></div></section>`;
+  const strip = (prizes, open, share) => `${prizes.map((p, i) => panel(p, open.has(p.title), i)).join("")}<section class="paneel zaal"><div><p class="name"><span>Eregalerij</span>${share}</p><p class="ask">${told(prizes.filter((p) => open.has(p.title)).length, prizes.length)}</p><ul class="wallet">${wall(prizes, open)}</ul></div></section>`;
   function controls() {
     const chips = Object.entries(LOOKS).map(([k, [name, all]]) => `<div><span>${name}</span>${Object.entries(all).map(([v, t]) => `<button type="button" class="hit chip${look(k) === v ? " on" : ""}" data-look="${k}" data-value="${v}" aria-pressed="${look(k) === v}">${t}</button>`).join("")}</div>`);
     const slides = Object.entries(SLIDES).map(([k, [name, from, to, step, , write]]) => `<label><span>${name}</span><input type="range" min="${from}" max="${to}" step="${step}" value="${look(k)}" data-slide="${k}"><b>${write(look(k))}</b></label>`);
@@ -73,11 +73,22 @@ window.T2kHall = (() => {
   // o: { prizes, open (a Set of titles, kept while you're in this Wrapped; open.at: where the reel is), sound(), song(s), dress(leaf), lists(leaf): the lists are new }
   function start(leaf, o) {
     const reel = leaf.querySelector(".strook"), share = leaf.querySelector(".share").outerHTML, still = matchMedia("(prefers-reduced-motion: reduce)").matches, set = leaf.querySelector(".styling"), END = o.prizes.length;
-    let at = o.open.at || 0, here = false, last = 0, since = 0, timer = 0, next = 0, shaking = null;      // here: the page is on screen; last: when you touched it; since: when this winner came
+    let at = o.open.at || 0, here = false, last = 0, since = 0, timer = 0, next = 0, shaking = null, goal = null, pulling = false, sign = 0;      // here: the page is on screen; last: when you touched it; since: when this winner came; goal: the panel it goes to; sign: when it last showed there's more
     const panels = () => [...reel.children], first = () => panels()[at], p = () => o.prizes[at];
     const styles = () => { leaf.dataset.lijst = look("lijst"); leaf.dataset.muur = look("muur"); };
     const dots = () => [...leaf.querySelector(".bolletjes").children].forEach((b, i) => { b.classList.toggle("on", i === at); b.classList.toggle("had", i < END && o.open.has(o.prizes[i].title)); });
     const go = (i, how = "smooth") => reel.scrollTo({ left: Math.max(0, Math.min(END, i)) * reel.clientWidth, behavior: still ? "instant" : how });
+    // Up and down go through the reel too (js/t2kyou.js): can it go that way, along with your finger, and on (1), back (-1) or not (0).
+    const rests = () => { clearTimeout(timer); timer = setTimeout(() => { if (pulling || !leaf.isConnected) return; reel.style.scrollSnapType = ""; goal = null; if (Math.abs(reel.scrollLeft - at * reel.clientWidth) < 3) enter(); }, 140); };
+    const can = (way) => way > 0 ? (goal ?? at) < END : way < 0 && (goal ?? at) > 0;
+    function pull(d) { const W = reel.clientWidth; pulling = true; reel.style.scrollSnapType = "none"; reel.scrollTo({ left: (goal ?? at) * W + Math.max(-W, Math.min(W, d * .7)), behavior: "instant" }); }
+    function step(way) { pulling = false; reel.style.scrollSnapType = "none"; goal = Math.max(0, Math.min(END, (goal ?? at) + way)); if (Math.abs(reel.scrollLeft - goal * reel.clientWidth) < 1) rests(); else go(goal); }
+    function beckon() {                                         // there's more beside it: the arrow hops and the dots light up one by one
+      sign = performance.now(); const el = first(), hop = [0, 12, 0, 7, 0].map((x) => ({ translate: `${x}px 0` }));
+      el.querySelector(".pijl:not(.terug)").animate(hop, { duration: 950, easing: "ease-in-out" });
+      el.querySelector(":scope > div").animate([{ transform: "none" }, { transform: "translateX(-14px)", offset: .3 }, { transform: "none" }], { duration: 800, easing: "ease-in-out" });
+      [...leaf.querySelector(".bolletjes").children].slice(at + 1).forEach((b, i) => b.animate([{ scale: 1 }, { scale: 1.7, offset: .4 }, { scale: 1 }], { duration: 420, delay: 120 + i * 60, easing: "ease-in-out" }));
+    }
     const quiet = () => { T2kEmbed.drum(0); shaking?.cancel(); shaking = null; };
     function paint() { reel.innerHTML = strip(o.prizes, o.open, share); styles(); dots(); o.dress(leaf); o.lists(leaf); }
     function count() { const z = reel.querySelector(".zaal"); z.querySelector(".ask").textContent = told(o.prizes.filter((x) => o.open.has(x.title)).length, END); z.querySelector(".wallet").innerHTML = wall(o.prizes, o.open); dots(); }
@@ -112,9 +123,9 @@ window.T2kHall = (() => {
       if (!now.quiet && now.song) o.song(now.song);
     }
     reel.addEventListener("scroll", () => {
-      const i = Math.round(reel.scrollLeft / (reel.clientWidth || 1)); last = performance.now(); next = 0;
+      const i = Math.round(reel.scrollLeft / (reel.clientWidth || 1)); if (!pulling) last = performance.now(); next = 0;
       if (i !== at) { quiet(); at = i; dots(); }
-      clearTimeout(timer); timer = setTimeout(() => { if (leaf.isConnected && Math.abs(reel.scrollLeft - at * reel.clientWidth) < 3) enter(); }, 140);
+      rests();
     }, { passive: true });
     new ResizeObserver(() => go(at, "instant")).observe(reel);
     leaf.addEventListener("click", (e) => {
@@ -136,10 +147,13 @@ window.T2kHall = (() => {
     if (set) for (const t of ["pointerdown", "touchstart", "touchmove", "touchend", "wheel"]) set.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
     const ticking = setInterval(() => {                         // the winner has been there for a while: on to the next
       if (!leaf.isConnected) return clearInterval(ticking);
+      const now = performance.now(), rested = here && !still && !document.hidden && !set?.open && at < END && o.open.has(p().title);
+      if (rested && now - last > 2200 && now - sign > 3600) beckon();
       if (here && next && !document.hidden && !set?.open && look("verder") && performance.now() - next > look("verder") * 1000) { next = 0; go(at + 1); }
     }, 200);
     styles(); dots();
     leaf.hall = {
+      can, pull, step,
       close: () => { if (here) { here = false; next = 0; quiet(); } },
       arrive: () => { here = true; go(at, "instant"); clearTimeout(timer); timer = setTimeout(() => here && enter(), 650); last = performance.now(); },
       done: () => !set?.open && (at === END || (!o.open.has(p().title) && performance.now() - last > IDLE)),

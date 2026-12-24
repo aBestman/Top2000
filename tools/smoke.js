@@ -160,7 +160,7 @@ const JOBS = {
     HTMLCanvasElement.prototype.toBlob = function (...a) { canvas = this; return blob.apply(this, a); }; HTMLAnchorElement.prototype.click = function () { if (!this.download) load.call(this); };
     navigator.share = async () => {};                           // the phone's own menu would wait for a finger
     await tab("story");
-    const names = $$(".cover [data-me]").map((b) => b.dataset.me), kinds = new Set(); ok("Wrapped asks who you are", names.length > 1);
+    const names = $$(".cover [data-me]").map((b) => b.dataset.me), kinds = new Set(); let alone = 0; ok("Wrapped asks who you are", names.length > 1);
     for (const [i, name] of names.entries()) {
       if (i % parts !== part) continue;
       window.again?.();                                         // chance starts over for each voter, so the pictures are the same however the work is divided
@@ -169,7 +169,7 @@ const JOBS = {
       for (const year of years) {
         window.again?.(); if (year !== null) { click(`.cover [data-wrapped="${year}"]`); await wait(30); }
         let box = $("#leaves"), leaves = $$(".leaf"); const who = `voter ${i + 1}${year ? " " + year : ""}`;
-        ok(`${who}: enough pages`, leaves.length > 2); { const t = $$(".leaf [data-tune]").map((el) => el.dataset.tune); ok(`${who}: no song plays twice`, new Set(t).size === t.length, t.join()); } ok(`${who}: dots for all of them`, $$(".dotsv i").length === leaves.length);
+        ok(`${who}: enough pages`, leaves.length > 2); if (year && Number(year) < T().years.at(-1) - 2) { alone++; ok(`${who}: a year apart, nothing about the others`, !$(".leaf.hall, .leaf.missed") && !/groep|Muzikale match|Smaken|Alleen jij|vrienden/.test($("#leaves").textContent)); } { const t = $$(".leaf [data-tune]").map((el) => el.dataset.tune); ok(`${who}: no song plays twice`, new Set(t).size === t.length, t.join()); } ok(`${who}: dots for all of them`, $$(".dotsv i").length === leaves.length);
         for (let n = 0; n < leaves.length; n++) {
           let leaf = leaves[n];
           if (n) key(box, "ArrowDown");

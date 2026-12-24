@@ -80,7 +80,7 @@ window.T2kYou = (() => {
     if (cache?.own !== whole) cache = { own: whole, f: new Map() };
     if (cache.f.has(key)) return cache.f.get(key);
     const G = y ? upTo(whole, y) : whole, wide = withMore(whole, who.name), O = wide === whole ? G : y ? upTo(wide, y) : wide;
-    const oi = O.years.length - 1, year = O.years[oi], ri = R.years.includes(year) ? R.years.indexOf(year) : R.years.length - 1;
+    const oi = O.years.length - 1, year = y ?? O.years[oi], ri = R.years.includes(year) ? R.years.indexOf(year) : R.years.length - 1;
     const nl = (s) => s.real?.p[ri] || 0, was = (s) => (ri ? s.real?.p[ri - 1] || 0 : 0);      // place in the Top 2000, now and one edition before
     const by = (s, name) => s.by.find((b) => b.name === name);
     const of = (name) => O.songs.filter((s) => by(s, name)).sort((a, b) => (a.p[oi] || 1e6) - (b.p[oi] || 1e6));      // (0: only in your own lists)
@@ -162,7 +162,7 @@ window.T2kYou = (() => {
       };
     };
     const f = {
-      who, year, years, wraps: years.filter((x) => O.years.includes(x)), mine, nl, oi, place, fate, in: (s, y) => by(s, who.name).years.includes(y), others, list: O.name,
+      who, year, years, wraps: years, mine, nl, oi, place, fate, in: (s, y) => by(s, who.name).years.includes(y), others, list: O.name,
       votes: mine.reduce((n, s) => n + by(s, who.name).years.length, 0),
       listed,
       share: listed.length / Math.max(1, mine.length),
@@ -172,6 +172,7 @@ window.T2kYou = (() => {
       solo: mine.filter((s) => s.by.length === 1),
       ...more(),
     };
+    f.apart = f.souls.length < 2;                               // nobody else voted that year: nothing about the others
     cache.f.set(key, f);
     return f;
   }
@@ -296,9 +297,9 @@ window.T2kYou = (() => {
     (f) => { const n = f.entered[0]; return f.country?.entered && f.made.length > 0 && { spin: true, of: "entered", song: n, mine: "Jouw hoogste nieuwkomer", every: "Al jouw nieuwkomers", call: "Swipe voor al je nieuwkomers", list: f.entered,
       ...(n ? { big: "Binnen!", spot: `op plek ${num(f.nl(n))}` } : { big: "Helaas!", spot: "Geen van jouw stemmen zorgde voor een binnenkomer" }) }; },      // always: without one the wheel stops at nothing
     (f) => f.country && f.down.length > 0 && { spin: true, of: "down", song: f.down[0], mine: "Jouw grootste daler", every: "Al jouw dalers", call: "Swipe voor de rest van de schade", list: f.down, big: `−${num(-f.step(f.down[0]))}`, spot: `naar plek ${num(f.nl(f.down[0]))}` },
-    (f) => f.up.length > 0 && { flat: true, title: "In de lift", value: num(f.won), text: `plaatsen gewonnen door ${telt(f.up.length, "nummer", "nummers")}, dankzij jouw bijdrage. Het groepsgemiddelde is ${num(Math.round(f.meanWon))}.`,
+    (f) => f.up.length > 0 && { flat: true, title: "In de lift", value: num(f.won), text: `plaatsen gewonnen door ${telt(f.up.length, "nummer", "nummers")}, dankzij jouw bijdrage.${f.apart ? "" : ` Het groepsgemiddelde is ${num(Math.round(f.meanWon))}.`}`,
       list: f.up.map((s) => [s, signed(f.step(s))]), song: f.up[0] },
-    (f) => f.down.length > 0 && { flat: true, title: "Bergafwaarts", value: num(f.lost), text: `plaatsen verloren door ${telt(f.down.length, "nummer", "nummers")}, ondanks jouw bijdrage. Het groepsgemiddelde is ${num(Math.round(f.meanLost))}.`,
+    (f) => f.down.length > 0 && { flat: true, title: "Bergafwaarts", value: num(f.lost), text: `plaatsen verloren door ${telt(f.down.length, "nummer", "nummers")}, ondanks jouw bijdrage.${f.apart ? "" : ` Het groepsgemiddelde is ${num(Math.round(f.meanLost))}.`}`,
       list: f.down.map((s) => [s, signed(f.step(s))]), song: f.down[0] },
     (f) => { const s = tried(f); return s && { tried: true, kind: "you tried", song: s }; },      // only if a song you voted for fell out of the list since the edition before: the one that was highest then
     (f, fresh) => { const l = f.nearly.slice(0, BARS); return l.length > 0 && { missed: true, kind: "niet gehaald", list: l, song: fresh(l.map(([s]) => s), true) }; },      // see missed() in drawStory()
@@ -329,7 +330,7 @@ window.T2kYou = (() => {
     // The last one: everything in short, over the cover of your number one.
     (f) => ({ kind: "in het kort", title: `Jouw ${f.year} in het kort`, value: esc(f.who.name), art: f.first[0], sum: [
       ["Stemmen", num(f.fresh.length)], f.fresh.length && ["Haalde de Top 2000", `${f.made.length} van ${f.fresh.length}`], f.fresh.length && ["Plaatsen gewonnen", num(f.won)], f.fresh.length && ["Plaatsen verloren", num(f.lost)],
-      f.age && ["Muzikale leeftijd", String(f.year - f.age)], f.fresh.length && ["Alleen jij koos", telt(f.ownNow, "nummer", "nummers")], f.pairs[0]?.shared.length && ["Muzikale match", esc(f.pairs[0].name)]].filter(Boolean) }),
+      f.age && ["Muzikale leeftijd", String(f.year - f.age)], f.fresh.length && !f.apart && ["Alleen jij koos", telt(f.ownNow, "nummer", "nummers")], f.pairs[0]?.shared.length && ["Muzikale match", esc(f.pairs[0].name)]].filter(Boolean) }),
   ];
   const ELSEWHERE = ["AU", "BR", "JP", "ZA", "IS", "CA", "MX", "NO", "IT", "ES", "EG", "IN", "AR", "NZ"], MEDALS = ["#eebc3f", "#c3cad3", "#c47c48"];      // gold, silver and bronze
   // The prizes of the hall of fame, in the group, about the votes of this year. Everybody who voted is a target at the booth; they're shot down one by one, the furthest from the
@@ -378,7 +379,7 @@ window.T2kYou = (() => {
     const real = SAMPLE && hooks.lists().t2k.songs.find((s) => s?.a === SAMPLE.a && s.t === SAMPLE.t);
     return real ? songs().find((s) => s?.real?.id === real.id) || { ...SAMPLE, id: "sample", y: real.y, real, by: [] } : null;
   }
-  const tried = (f) => f.fell[0] || sample();
+  const tried = (f) => f.fell[0] || (f.country && sample());      // (nothing to fall from in the first edition)
   // Its way through the list, on the page .tried: a line that you follow year by year. The dot stays where it is, the years scroll by below
   // it. At every year the line is at its real place; in between it dives towards the edge of the list a few times (DODGES, years before the
   // end) and gets away, only for show. In the last year it's nearly out twice, and then it is. SPAN: no more years than this.
@@ -455,12 +456,22 @@ window.T2kYou = (() => {
     rows.classList.toggle("long", rows.scrollHeight > rows.clientHeight + 4); rows.dispatchEvent(new Event("scroll"));
   }
   function pickTen(box, d) {                                    // another decade: the light goes there, and the list is of that one
+    box.picked = true;
     if (!box.g || box.now === d) return;
     const [a0, a1] = box.band, [b0, b1] = bandOf(box.g, d), t0 = performance.now(), run = (box.run = (box.run || 0) + 1), quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
     marked(box, d); sized(box);
     if (!quick) box.querySelector(".rows").animate([{ opacity: 0 }, { opacity: 1 }], 260);
     const step = (now) => { if (box.run !== run) return; const k = quick ? 1 : soft(part(now - t0, 0, 260)); box.band = [mid(a0, b0, k), mid(a1, b1, k)]; light(box, ...box.band, 16); if (k < 1) requestAnimationFrame(step); };
     step(t0);
+  }
+  // The sign that you can choose another decade: the names light up one after the other, and the light leans towards the one beside it, and back. Until you've chosen one yourself.
+  const BECKON = 3300;                                          // ms: from one to the next
+  function beckon(box) {
+    const ds = box.g.decades.filter((x) => x.n), i = ds.findIndex((x) => x.d === box.now); if (i < 0 || ds.length < 2) return;
+    const next = ds[box.signs % 2 ? i - 1 : i + 1] || ds[i + 1] || ds[i - 1], [a0, a1] = box.band, [b0, b1] = bandOf(box.g, next.d), run = box.run, t0 = performance.now();
+    const step = (now) => { if (box.run !== run || !box.isConnected) return; const t = part(now - t0, 0, 1050), k = t < 1 ? .5 * Math.sin(Math.PI * t) ** 2 : 0; box.band = [mid(a0, b0, k), mid(a1, b1, k)]; light(box, ...box.band, 16); if (t < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    [...box.querySelectorAll(".tens button:not(:disabled) span:not([hidden])")].forEach((el, j) => el.animate([{ scale: 1 }, { scale: 1.45, color: "#fff", offset: .4 }, { scale: 1 }], { duration: 520, delay: j * 85, easing: "ease-in-out" }));
   }
   function choosing(box) {                                      // the decades of .aged: tap one, or slide along the line; that never turns the page
     const bar = box.querySelector(".tens"); let on = false;
@@ -676,7 +687,7 @@ window.T2kYou = (() => {
   const staged = (c) => c.wall || c.sift || c.chose || c.spin;
   function walled(cards, tune) {
     const { wall } = cards[0], top = cards.some((c) => c.spin) && told.f.country;
-    return `<div class="pair" style="--n:${cards.length}"><div class="stage walled"><div><div class="head"><p><span class="total">Ruim 6.000.000 stemmen</span><span class="yours">${wall.length === 1 ? "En eentje daarvan?<br>Die is" : `En ${num(wall.length)} daarvan?<br>Die zijn`} van jou!</span></p><p class="ask">Maar wie heeft<br>de lijst gehaald?</p><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding" hidden>${SHARE}</button></div><div class="lower"><div class="wall"><i class="shine"></i></div><p class="which"></p></div></div>${top ? `<div class="disc"></div><div class="duel"><div></div><div></div></div><button type="button" class="call" hidden></button><div class="lists"></div>` : ""}</div>
+    return `<div class="pair" style="--n:${cards.length}"><div class="stage walled"><div><div class="head"><p><span class="total">${told.f.apart ? "Miljoenen" : "Ruim 6.000.000"} stemmen</span><span class="yours">${wall.length === 1 ? "En eentje daarvan?<br>Die is" : `En ${num(wall.length)} daarvan?<br>Die zijn`} van jou!</span></p><p class="ask">Maar wie heeft<br>de lijst gehaald?</p><button type="button" class="share" data-share aria-label="Deel deze pagina als afbeelding" title="Deel als afbeelding" hidden>${SHARE}</button></div><div class="lower"><div class="wall"><i class="shine"></i></div><p class="which"></p></div></div>${top ? `<div class="disc"></div><div class="duel"><div></div><div></div></div><button type="button" class="call" hidden></button><div class="lists"></div>` : ""}</div>
       ${cards.map((c, i) => `<section class="leaf ${c.wall ? "mosaic made" : c.chose ? "chose" : "spin"}" style="grid-row:${i + 1}">${tune(c.quiet ? null : c.hear || c.song)}</section>`).join("")}</div>`;
   }
   function covers() {                                           // -> [[address, song]], in any order; the same one until you start again
@@ -1170,8 +1181,8 @@ window.T2kYou = (() => {
   }
   const HORN = `<svg viewBox="0 0 120 120" aria-hidden="true"><path class="box" d="M22 47h17l25-21v68L39 73H22a5 5 0 0 1-5-5V52a5 5 0 0 1 5-5z"/><path style="--i:0" d="M76 47a18 18 0 0 1 0 26"/><path style="--i:1" d="M86 36a34 34 0 0 1 0 48"/><path style="--i:2" d="M96 25a50 50 0 0 1 0 70"/></svg>`;
   function drawStory() {
-    if (!hooks.lists().own.years.includes(wrapped)) wrapped = null;      // another list, without that year
-    const who = me(), f = who && facts(who, wrapped), on = T2kEmbed.on() || T2kLink.linked();
+    const who = me(); if (wrapped && !(who && facts(who).wraps.includes(wrapped))) wrapped = null;      // someone else, or another list, without that year
+    const f = who && facts(who, wrapped), on = T2kEmbed.on() || T2kLink.linked();
     const other = who ? facts(who).wraps.filter((y) => y !== f.year).reverse() : [], latest = hooks.lists().own.years.at(-1);      // the latest first
     const skipped = who && !f.fresh.length, go = (y) => (y === latest ? "" : y);
     if (!T2kEmbed.on()) T2kEmbed.stop();                        // Spotify was linked just now
@@ -1268,6 +1279,10 @@ window.T2kYou = (() => {
       if (el) {
         const now = sound() && T2kEmbed.on() ? T2kEmbed.song() : null, its = leaves[here].querySelector("[data-tune]"), s = now && (!its || String(now.id) === its.dataset.tune) ? now : null;
         if (el.song !== s) { el.song = s; el.classList.toggle("on", Boolean(s)); if (s) el.querySelector("span").innerHTML = `<b>${esc(s.t)}</b> ${esc(s.a)}`; }
+      }
+      const ten = here !== null && leaves[here].done && leaves[here].querySelector(".ages");
+      if (ten && !ten.picked && !document.hidden && !sliding && (ten.signs || 0) < 4 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const now = performance.now(); ten.sign ??= now + 700; if (now >= ten.sign) { ten.signs = (ten.signs || 0) + 1; ten.sign = now + BECKON; beckon(ten); }
       }
       if (here === null || !leaves[here + 1]) return;
       if (document.hidden || sliding || held || scrub || document.querySelector("dialog[open]") || !(shown(leaves[here]) || (leaves[here].closest(".pair") && performance.now() - since > 2e4))) return rest();      // 20 s: Spotify gave no covers, so nothing comes
@@ -1588,9 +1603,10 @@ window.T2kYou = (() => {
     sliding = requestAnimationFrame(step);
   }
   const turn = (way) => { if (leafAt(told.at + way)) settle(told.at + way); };
+  const reeling = (i, way) => { const h = !sliding && leafAt(i)?.hall; return h && h.can(way) ? h : null; };      // the hall of fame goes sideways first, until its end
   function turnByTouch(box) {
-    let r = null, x = 0, y = 0, from = 0, home = 0, start = 0, d = 0, down = 0, done = true, leaning = false, trail = [];      // r: the list your finger is on; home: the page it's about, start: how far that was; trail: where your finger was
-    const back = () => { if (leaning) { leaning = false; settle(home, { v: 0 }); } };
+    let across = null, r = null, x = 0, y = 0, from = 0, home = 0, start = 0, d = 0, down = 0, done = true, leaning = false, trail = [];      // r: the list your finger is on; home: the page it's about, start: how far that was; trail: where your finger was
+    const back = () => { across?.step(0); across = null; if (leaning) { leaning = false; settle(home, { v: 0 }); } };
     box.addEventListener("touchstart", (e) => {
       held = true;
       if (e.touches.length > 1) { done = true; return back(); }
@@ -1598,6 +1614,7 @@ window.T2kYou = (() => {
       ({ clientX: x, clientY: y } = e.touches[0]);
       r = e.target.closest(".rows.long"); from = r?.scrollTop; done = false; leaning = Boolean(sliding); home = sliding ? aim : told.at; trail = [[e.timeStamp, y]];
       if (sliding) { halt(); start = d = box.scrollTop - leafAt(home).offsetTop; r = null; } else start = d = 0;      // caught while it moves
+      across = null;
     }, { passive: true });
     box.addEventListener("touchmove", (e) => {
       if (done) return;
@@ -1613,6 +1630,8 @@ window.T2kYou = (() => {
       trail.push([e.timeStamp, t.clientY]); while (trail.length > 2 && e.timeStamp - trail[0][0] > 90) trail.shift();
       d = start + y - t.clientY;
       if (r && !ended(r, Math.sign(d))) d = 0;
+      if (!start && !across && d) { across = reeling(home, Math.sign(d)); if (across) lean(home, 0); }
+      if (across) return across.pull(d);
       lean(home, d);
     }, { passive: true });
     box.addEventListener("touchend", (e) => {
@@ -1620,8 +1639,9 @@ window.T2kYou = (() => {
       if (done || !leaning) return void (done = true);
       done = true; leaning = false;
       const recent = trail.filter(([t]) => e.timeStamp - t < 90), [a, b] = [recent[0], recent.at(-1)], v = recent.length > 1 && b[0] > a[0] ? (a[1] - b[1]) / (b[0] - a[0]) : 0, H = box.clientHeight;
-      if (d === start && !v) return settle(home, { v: 0 });     // only a touch
+      if (d === start && !v) { across?.step(0); return settle(home, { v: 0 }); }     // only a touch
       const way = Math.abs(v) > FLICK ? (Math.sign(v) === Math.sign(d) || Math.abs(d) < FAR * H ? Math.sign(v) : 0) : Math.abs(d) > FAR * H ? Math.sign(d) : 0;
+      if (across) { across.step(slips(way, down) ? 0 : way); return settle(home, { v: 0 }); }
       if (slips(way || Math.sign(d - start), down)) return settle(home, { v: 0 });      // (also when it only got as far as the page that was coming)
       settle(leafAt(home + way) ? home + way : home, { v });
     }, { passive: true });
@@ -1632,6 +1652,7 @@ window.T2kYou = (() => {
     box.addEventListener("wheel", (e) => {
       const way = Math.sign(e.deltaY), r = e.target.closest(".rows.long");
       if (!way || e.ctrlKey) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && e.target.closest(".strook")) return;      // the reel does that itself
       if (r && !ended(r, way)) { sum = 0; scrolled = e.timeStamp; return; }
       e.preventDefault();
       if (r && e.timeStamp - scrolled < 400) return void (scrolled = e.timeStamp);      // still the same scroll
@@ -1641,6 +1662,8 @@ window.T2kYou = (() => {
       const n = e.deltaY * (e.deltaMode ? 40 : 1);              // some browsers count in lines
       sum = Math.sign(sum) === way ? sum + n : n;
       clearTimeout(rest);
+      const h = reeling(told.at, way);
+      if (h) { if (Math.abs(sum) < 180) { h.pull(sum * .5); rest = setTimeout(() => { sum = 0; h.step(0); }, 400); } else { sum = 0; at = e.timeStamp; h.step(slips(way) ? 0 : way); } return; }
       if (Math.abs(sum) >= 180 && leafAt(told.at + way)) { sum = 0; at = e.timeStamp; return slips(way) ? settle(sliding && aim !== null ? aim : told.at) : turn(way); }
       settle(told.at, { off: Math.max(-90, Math.min(90, sum * .5)), w: .02 });
       rest = setTimeout(() => { sum = 0; if (box.isConnected) settle(told.at); }, 400);
@@ -1653,6 +1676,7 @@ window.T2kYou = (() => {
       const to = e.key === "Home" ? 0 : e.key === "End" ? document.querySelectorAll(".leaf").length - 1 : way ? (sliding ? aim : told.at) + way : null;      // also while it still moves
       if (to === null) return;
       e.preventDefault();
+      const h = way && reeling(told.at, way); if (h) return e.repeat ? undefined : h.step(way);
       if (!(sliding && e.repeat) && leafAt(to) && !slips(way || 0)) settle(to);
     });
   }
