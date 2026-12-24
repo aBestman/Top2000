@@ -181,7 +181,7 @@ const JOBS = {
           if (!leaf.isConnected) { leaves = $$(".leaf"); box = $("#leaves"); leaf = leaves[n]; stage = null; ok(`${where}: without covers the cards of who has no Spotify`, !$(".stage") && $$(".dotsv i").length === leaves.length); await wait(60); }
           if (leaf.matches(".prize")) {
             const names = $$(".goal", leaf).map((el) => el.dataset.name), wins = $$(".goal.wins", leaf).map((el) => el.dataset.name), out = $$(".goal:not(.wins)", leaf).map((el) => Number(el.style.getPropertyValue("--i"))).sort((a, b) => a - b);
-            ok(`${where}: ${leaf.dataset.prize}: everybody once, and all but the winner shot`, names.length === new Set(names).size && wins.length === (leaf.dataset.prize === "Beste muzikale paar" ? 2 : 1) && out.every((x, k) => x === k), () => `${wins.length} of ${names.length}, ${out}`);
+            ok(`${where}: ${leaf.dataset.prize}: everybody once, and all but the winner shot`, names.length === new Set(names).size && (leaf.dataset.prize === "Beste muzikale paar" ? wins.length === 2 : wins.length > 0 && wins.length < 4) && out.every((x, k) => x === k), () => `${wins.length} of ${names.length}, ${out}`);
             same(`${where}: the name below is who's left`, $$(".takes strong span", leaf).map((el) => el.textContent.replace(/^& /, "")).sort(), [...wins].sort());
           }
           if (leaf.matches(".aged")) {
