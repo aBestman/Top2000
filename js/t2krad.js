@@ -12,13 +12,13 @@ window.T2kRad = (() => {
       draai: ["Rad gaat draaien", 0, 8000, 50, 2050, s, "b"],
     }],
     jij: ["Jouw nummer", "Het rad draait en remt af. Min is voor stilstand, plus erna.", {
-      tekst: ["Nederland koos", 0, 4000, 50, 200, s], regel: ["Regels na elkaar", 0, 2000, 50, 250, s], fade: ["Dat infaden", 50, 2500, 50, 500, s], zie: ["Zo lang te lezen", 0, 8000, 100, 1500, s], wegt: ["En weg in", 50, 2500, 50, 400, s], optrek: ["Op snelheid in", 100, 4000, 50, 800, s],
-      tempo: ["Draaisnelheid", 5, 60, 1, 21, (v) => `${v} t/m`], rem: ["Uitrollen", 0, 12000, 100, 3200, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 300, s],
-      muziek2: ["Jouw muziek", -6000, 3000, 50, -2000, rel, "g"],
-      kop: ["Kop", -5000, 3000, 50, -2600, rel, "t"], getal: ["Plaatsen", -5000, 3000, 50, -1300, rel, "t"], plek: ["Plek", -5000, 3000, 50, -1100, rel, "t"],
-      titel: ["Titel", -5000, 3000, 50, -900, rel, "t"], artiest: ["Artiest", -5000, 3000, 50, -750, rel, "t"], fade2: ["Tekst infaden", 50, 2500, 50, 700, s],
+      tekst: ["Nederland koos", 0, 4000, 50, 200, s], regel: ["Regels na elkaar", 0, 2000, 50, 250, s], fade: ["Dat infaden", 50, 2500, 50, 500, s], zie: ["Zo lang te lezen", 0, 8000, 100, 2000, s], wegt: ["En weg in, na stilstand", 50, 2500, 50, 300, s], optrek: ["Op snelheid in", 100, 4000, 50, 800, s],
+      tempo: ["Draaisnelheid", 5, 60, 1, 21, (v) => `${v} t/m`], rem: ["Uitrollen", 0, 12000, 100, 1500, (v) => (v < 1500 ? "vanzelf" : s(v)), "b"], aanzet: ["Eerst versnellen", 100, 2000, 50, 300, s],
+      muziek2: ["Jouw muziek, na begin remmen", -3000, 3000, 50, 0, rel, "g"],
+      kop: ["Kop", -5000, 3000, 50, 250, rel, "t"], getal: ["Plaatsen", -5000, 3000, 50, 350, rel, "t"], plek: ["Plek", -5000, 3000, 50, 500, rel, "t"],
+      titel: ["Titel", -5000, 3000, 50, 650, rel, "t"], artiest: ["Artiest", -5000, 3000, 50, 800, rel, "t"], fade2: ["Tekst infaden", 50, 2500, 50, 700, s],
       groei: ["Hoes wordt groot", -2000, 3000, 50, 0, rel, "b"], groeit: ["Groeien duurt", 50, 2500, 50, 600, s],
-      bubbel: ["Bubbel komt op", 0, 6000, 100, 1500, rel, "t"],
+      bubbel: ["Bubbel komt op", 0, 6000, 100, 1900, rel, "t"],
     }],
     geluid: ["Geluid", "Voor elke overgang bij het rad.", {
       op: ["Nieuw infaden", 50, 5000, 50, 850, s], uit: ["Vorig uitfaden", 50, 5000, 50, 450, s], volume: ["Volume", 0, 100, 5, 100, pct],
@@ -55,7 +55,7 @@ window.T2kRad = (() => {
     // What happens when, on this page: [lane, from, to, name]
     const plan = (m) => {
       const up = get("op"), T = m.stop || 0;
-      return [...(m.first ? [["b", get("vorm"), get("vorm") + get("vormt"), "muur"], ["b", get("val"), get("val") + get("spreid") + 700, "valt"], ["b", get("rad"), get("rad") + get("radt"), "rad op"]] : []), ["b", m.from, m.brake, "draait"], ["t", m.from + get("tekst"), m.brake + get("wegt"), "Nederland koos"], ["b", m.brake, T, "uitrollen"], ["b", T + get("groei"), T + get("groei") + get("groeit"), "hoes"], ["g", T + get("muziek2"), T + get("muziek2") + up, "muziek"], ...["kop", "getal", "plek", "titel", "artiest"].map((k) => ["t", T + get(k), T + get(k) + get("fade2"), k]), ["t", T + get("bubbel"), T + get("bubbel") + 400, "bubbel"]];
+      return [...(m.first ? [["b", get("vorm"), get("vorm") + get("vormt"), "muur"], ["b", get("val"), get("val") + get("spreid") + 700, "valt"], ["b", get("rad"), get("rad") + get("radt"), "rad op"]] : []), ["b", m.from, m.brake, "draait"], ["t", m.from + get("tekst"), T + get("wegt"), "Nederland koos"], ["b", m.brake, T, "uitrollen"], ["b", T + get("groei"), T + get("groei") + get("groeit"), "hoes"], ["g", m.brake + get("muziek2"), m.brake + get("muziek2") + up, "muziek"], ...["kop", "getal", "plek", "titel", "artiest"].map((k) => ["t", T + get(k), T + get(k) + get("fade2"), k]), ["t", T + get("bubbel"), T + get("bubbel") + 400, "bubbel"]];
     };
     function tick() {
       run = 0; if (!el.isConnected || !busy()) return;

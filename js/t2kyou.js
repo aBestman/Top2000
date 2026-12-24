@@ -888,12 +888,12 @@ window.T2kYou = (() => {
   // When what happens: js/t2krad.js, with a panel for it in dev mode.
   const { get: rad } = T2kRad;
   const part = (t, from, to) => Math.max(0, Math.min(1, (t - from) / (to - from))), soft = (x) => x * x * (3 - 2 * x), mid = (a, b, k) => a + (b - a) * k;
-  // From here (at, at this speed) to the next time that song is on top, at least a third of a turn away: { stop: when, where(t) }.
-  function brakes(at, speed, song) {
+  // From here (at, at this speed) to the next time that song is on top, at least a third of a turn away: { stop: when, where(t) }. way: about this far instead (see paced()).
+  function brakes(at, speed, song, way0) {
     const HASTE = rad("aanzet"), FULL = T2kRad.full(), long = rad("rem");
     if (long >= 1500) {                                         // it has to take this long: as many rounds as come closest to the speed it has
       const near = 2.4 + ((((song - at - 2.4) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)), slow = Math.max(500, long - HASTE), fast = (way) => (3 * way - 1.5 * HASTE * speed) / (slow + 1.5 * HASTE);
-      const way = [0, 1, 2, 3, 4, 5, 6].map((n) => near + n * 2 * Math.PI).filter((w) => fast(w) > 0).sort((a, b) => Math.abs(Math.log(fast(a) / (FULL * 1.3))) - Math.abs(Math.log(fast(b) / (FULL * 1.3))))[0], top = fast(way), on = (HASTE * (speed + top)) / 2;
+      const TURN = 2 * Math.PI, off = way0 && (song - at - way0) % TURN, way = way0 ? way0 + off - TURN * Math.round(off / TURN) : [0, 1, 2, 3, 4, 5, 6].map((n) => near + n * 2 * Math.PI).filter((w) => fast(w) > 0).sort((a, b) => Math.abs(Math.log(fast(a) / (FULL * 1.3))) - Math.abs(Math.log(fast(b) / (FULL * 1.3))))[0], top = fast(way), on = (HASTE * (speed + top)) / 2;
       return { stop: HASTE + slow, where: (t) => at + (t < HASTE ? speed * t + ((top - speed) * t * t) / (2 * HASTE) : t < HASTE + slow ? on + ((top * slow) / 3) * (1 - (1 - (t - HASTE) / slow) ** 3) : way) };
     }
     const round = 2 * Math.PI, way = 3.8 + ((((song - at - 3.8) % round) + round) % round), top = FULL + .0023 * ((way - 3.8) / round), on = (HASTE * (speed + top)) / 2, slow = (3 * (way - on)) / top;
@@ -909,6 +909,13 @@ window.T2kYou = (() => {
     for (let j = -4; j <= 4; j++) at(R, .5 + j / 8, 0, j / 4);
     for (let j = 1; j >= -1; j--) at(Math.max(0, R - D), .5 + j / 2, 1, j);
     return all;
+  }
+  // It turns for T ms before it brakes: how fast, so that this song is just far enough away by then for a short, even stop (the last bit 1.3 times as fast). { c: its speed, way: how far is left when it brakes }
+  function paced(at, v0, song, T) {
+    const HASTE = rad("aanzet"), UP = Math.min(rad("optrek"), T), slow = Math.max(500, rad("rem") - HASTE), left = (1.3 * (slow + 1.5 * HASTE) + 1.5 * HASTE) / 3, FULL = T2kRad.full();
+    const all = [...Array(12).keys()].map((n) => ((((song - at) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) + n * 2 * Math.PI - (v0 * UP) / 2) / (T - UP / 2 + left)).filter((c) => c > FULL * .4);
+    const c = all.sort((a, b) => Math.abs(a - FULL) - Math.abs(b - FULL))[0];
+    return { c, way: c * left, speed: (t) => v0 + (c - v0) * Math.min(1, t / UP) };
   }
   const spins = () => told.cards.filter((c) => c.spin);
   function disc(stage) {                                        // its covers, from where they are on the wall
@@ -970,7 +977,7 @@ window.T2kYou = (() => {
       el.fits = key; el.style.width = el.style.scale = ""; el.small = Math.max(.5, Math.min(1, room / Math.max(1, el.offsetHeight)));
       if (el.small < 1) { el.style.width = `${100 / el.small}%`; el.style.scale = el.small; el.style.transformOrigin = "0 0"; }
     }
-    asks.style.opacity = 1 - soft(part(t, m.brake, m.brake + rad("wegt")));
+    asks.style.opacity = 1 - soft(part(t, stop, stop + rad("wegt")));
     [...asks.children].forEach((el, i) => { const from = m.from + rad("tekst") + i * rad("regel"); el.style.opacity = part(t, from, from + rad("fade")); });
     [...tells.children].forEach((el, i) => { const from = stop + T2kRad.words()[i], k = sheds ? 1 : soft(part(t, from, from + rad("fade2"))); el.style.opacity = k; el.style.translate = `0 ${(1 - k) * 18}px`; });
     stage.classList.toggle("spun", t >= stop); stage.classList.toggle("none", !spins()[page].song); stage.classList.toggle("calls", t >= stop + PEEKS);
@@ -989,8 +996,9 @@ window.T2kYou = (() => {
     if (!was) sifted(stage);
     let d = disc(stage), last = null, t = 0;
     const m = (stage.wheel = { page, first: !calm && !was, at: was?.at || 0, speed: was?.speed || 0, sheds });
-    const song = -Math.max(0, d.wins[page]) * ((2 * Math.PI) / d.list.length), FROM = (m.from = m.first ? rad("draai") : 0), FULL = T2kRad.full();      // from: first it comes up; brake: then it turns for as long as you read what the country chose
+    const song = -Math.max(0, d.wins[page]) * ((2 * Math.PI) / d.list.length), FROM = (m.from = m.first ? rad("draai") : 0);      // from: first it comes up; brake: then it turns for as long as you read what the country chose
     m.brake = calm ? 0 : FROM + (told.f.country[spins()[page].of] ? T2kRad.country() : 0); m.stop = calm ? 0 : m.brake + (rad("rem") < 1500 ? 6000 : rad("rem"));
+    const pre = m.brake > FROM && rad("rem") >= 1500 ? paced(m.at, m.speed, song, m.brake - FROM) : null, FULL = T2kRad.full();
     let plan = calm ? { stop: 0, where: () => song } : null;
     m.t = 0; const ends = () => m.stop + T2kRad.last();
     if (calm) { t = ends(); m.at = song; m.sheds = null; }
@@ -1005,11 +1013,11 @@ window.T2kYou = (() => {
       if (over()) return;
       const ms = Math.min(50, now - (last ?? now)); last = now; m.t = t += t < m.stop ? ms : ms * pace();      // the slider is about the words: the wheel itself always turns and brakes at the same speed
       if (t >= m.brake) {
-        if (!plan) { plan = brakes(m.at, m.speed, song); m.brake = t; m.stop = t + plan.stop; }
+        if (!plan) { plan = brakes(m.at, m.speed, song, pre?.way); m.brake = t; m.stop = t + plan.stop; }
         const at = plan.where(t - m.brake); if (ms) m.speed = Math.max(0, (at - m.at) / ms); m.at = at;
-      } else if (t >= FROM) { m.speed = Math.min(FULL, m.speed + (FULL * ms) / rad("optrek")); m.at += m.speed * ms; }
+      } else if (t >= FROM) { m.speed = pre ? pre.speed(t - FROM) : Math.min(FULL, m.speed + (FULL * ms) / rad("optrek")); m.at += m.speed * ms; }
       wheelAt(stage, d, m, t); m.turns = t >= FROM && t < m.stop;
-      if (plays && t >= m.stop + rad("muziek2")) { plays(); plays = null; }
+      if (plays && t >= m.brake + rad("muziek2")) { plays(); plays = null; }
       if (t < ends()) requestAnimationFrame(step);
     };
     wheelAt(stage, d, m, t); requestAnimationFrame(step);

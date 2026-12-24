@@ -283,7 +283,7 @@ const JOBS = {
   async real2() {
     await ready(); await tab("story"); click(".cover [data-me]"); await wait(100);
     const gone = () => $$(".devs, .waits, .tempo, .reset, .nr, .trying, .afstel, [data-copy]"), box = $("#leaves");
-    ok("no switch and no controls", !gone().length && !document.body.matches(".dev"), () => gone().map((el) => el.className).join()); ok("what was changed doesn't count", T2kRad.get("kop") === -2600 && !Object.keys(T2kHall.changed()).length);
+    ok("no switch and no controls", !gone().length && !document.body.matches(".dev"), () => gone().map((el) => el.className).join()); ok("what was changed doesn't count", T2kRad.get("kop") === 250 && !Object.keys(T2kHall.changed()).length);
     ok("the pages are all there", $$(".leaf").length > 10 && $(".leaf.hall").dataset.lijst === "glas");
     key(box, "ArrowDown"); await until("the sound", () => $(".leaf.loud.in")); ok("without a switch", !$("#along").getClientRects().length);
     await until("on by itself: the calendar", () => $(".leaf.intro.in"), 9000); await until("and the mosaic", () => $(".mosaic").getBoundingClientRect().top < 2, 25000);
@@ -335,7 +335,7 @@ const JOBS = {
     dots.setPointerCapture = () => {}; for (const t of ["pointerdown", "pointermove", "pointerup"]) dots.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 9, clientX: r.left + 10, clientY: y }));
     const stage = $(".stage"), first = await until("the wheel turns with what the country chose", () => stage.wheel?.turns && !stage.matches(".spun") && Number(getComputedStyle($(".duel > div", stage).lastChild).opacity) === 1 && performance.now(), 25000); ok("that's what it says", /^Nederland koos/.test($(".duel > div", stage).textContent));
     await swipe(500, 200, 200, 200, box, 10); same("a swipe up while it turns: it stays", at(), spin); key(box, "ArrowDown"); await wait(300); same("an arrow too", at(), spin);
-    await until("then it goes", () => Number(getComputedStyle($(".duel > div", stage)).opacity) < .9); ok("about a second and a half to read it", performance.now() - first > 900 && performance.now() - first < 2300, performance.now() - first);
+    await until("then it goes", () => Number(getComputedStyle($(".duel > div", stage)).opacity) < .9); ok("two seconds to read it, and while it brakes", performance.now() - first > 2900 && performance.now() - first < 4300, performance.now() - first);
     await until("the dots lead to the wheel, and it stops", () => stage.matches(".calls"), 25000);
     same("the page of that dot", at(), spin);
     await swipe(500, 505, 60, 330, stage); ok("a swipe to the right: all of them", stage.matches(".listed") && $$(".lists li").length > 1);
@@ -346,14 +346,14 @@ const JOBS = {
     // one button for everything that was changed
     { let text = ""; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { text = t; } } }); const was = localStorage["t2k-hall"]; localStorage["t2k-hall"] = '{"roffel":3,"lijst":"glas"}'; T2kRad.set("kop", 500);
       click(".waits [data-copy]"); await wait(50); const all = JSON.parse(text.slice(text.indexOf("{"))); same("copied: the wheel and the hall", [all.rad, all.galerij], [{ kop: 500 }, { roffel: 3 }]); ok("the speeds and the autoplay", all.snelheid && all.autoplay, text);
-      T2kRad.set("kop", -2600); if (was) localStorage["t2k-hall"] = was; else delete localStorage["t2k-hall"]; }
+      T2kRad.set("kop", 250); if (was) localStorage["t2k-hall"] = was; else delete localStorage["t2k-hall"]; }
     // the panel for the wheel, in dev mode
     { const el = $(".afstel"), was = localStorage["t2k-wheel"], go = (k, v) => { const r = $(`[data-k="${k}"] input`, el); r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); };
       ok("the wheel has a panel", el && !el.hidden && el.dataset.mode === "shut"); click(".hendel", el); ok("it opens at the sliders of the page", el.dataset.mode === "open" && !$('.lade[data-of="jij"]', el).hidden);
       go("rem", 3000); go("kop", 500); same("it keeps what differs", localStorage["t2k-wheel"], '{"rem":3000,"kop":500}'); click('[data-do="play"]', el); ok("while it plays only the bar", el.dataset.mode === "folded");
       await until("it turns again", () => !stage.matches(".spun") && stage.wheel?.turns); ok("and brakes in the time you chose: three seconds", Math.abs(stage.wheel.stop - 3000 - stage.wheel.brake) < 1, stage.wheel.stop);
       await until("it stops", () => stage.matches(".spun")); ok("the words wait for it", Number(getComputedStyle($$(".duel > div", stage)[1].firstChild).opacity) < .1); await until("the bubble", () => stage.matches(".calls")); ok("the bar shows it", $$(".lanes i", el).length > 8);
-      click('[data-do="fold"]', el); click('[data-do="reset"]', el); ok("everything as it was", !localStorage["t2k-wheel"] && $('[data-k="kop"] input', el).value === "-2600"); click('[data-do="shut"]', el); if (was) localStorage["t2k-wheel"] = was; }
+      click('[data-do="fold"]', el); click('[data-do="reset"]', el); ok("everything as it was", !localStorage["t2k-wheel"] && $('[data-k="kop"] input', el).value === "250"); click('[data-do="shut"]', el); if (was) localStorage["t2k-wheel"] = was; }
     // the covers under your finger
     $$("[data-again]").at(-1).click(); await wait(300); key(box.isConnected ? box : $("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown"); await wait(900); key($("#leaves"), "ArrowDown");
     const wall = await until("the covers", () => $(".wall button") && $(".mosaic").popped && $(".stage").matches(".asked") && $(".wall").answer && $(".wall"), 30000); await wait(300);
