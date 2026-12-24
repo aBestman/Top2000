@@ -594,7 +594,7 @@ window.T2kYou = (() => {
   const takes = (i) => { const [still, ms] = lasts(i); return (still + ms / pace(i)) / 1000; };
   // Every page goes on by itself, this many seconds after its animation (below 0: it doesn't, with that time kept for when it's on again); how long is there by its name, like the speeds.
   // The slider at the bottom changes it while we're building (t2k-waits); what's chosen in the end goes in AUTO.
-  const WAITS = "t2k-waits", AUTO = { all: 5, geluid: 2.5, kalender: 1, "lijst gehaald": 6, "land stijgt": 2, "jij stijgt": 3, "land nieuw": 2, "jij nieuw": 3, "land daalt": 2, "jij daalt": 3, "niet gehaald": 4, "Muzikale leeftijd": 7.5, wereldkaart: 5 };
+  const WAITS = "t2k-waits", AUTO = { all: 5, geluid: 2.5, kalender: 1, "lijst gehaald": 6, "land stijgt": 2, "jij stijgt": 3, "land nieuw": 2, "jij nieuw": 3, "land daalt": 2, "jij daalt": 3, "niet gehaald": 4, "Muzikale leeftijd": 7.5, wereldkaart: 5, "Muzikale match": 5, "Smaken verschillen": 5 };
   const waits = () => { try { return (TRIAL && JSON.parse(localStorage.getItem(WAITS))) || {}; } catch { return {}; } };
   const waitOf = (k) => locks()[k]?.wait ?? ((waits()[k] ?? AUTO[k] ?? AUTO.all) || -AUTO.all);
   const sec = (v) => (v > 0 ? `${(v < 20 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString("nl-NL")} s` : "uit");
@@ -675,7 +675,7 @@ window.T2kYou = (() => {
     };
     requestAnimationFrame(step);
   }
-  // The first cards with Spotify linked share one stage that stays put while you go from one to the other (.pair in glass.css).
+  // The first cards share one stage (when there are covers: they come with the list, or from Spotify when that is linked), one that stays put while you go from one to the other (.pair in glass.css).
   // The first (.mosaic): two lines, then the covers of all your votes of this year pop up one by one (each album once); they're
   // looked up while the calendar rolls. A second later (THEN) on the same page (.made): which of them made the list.
   // Then (.spin) those that did become a wheel.
@@ -1073,8 +1073,6 @@ window.T2kYou = (() => {
   // set with it on this device stays set.
   const DEV = "t2k-dev", dev = () => TRIAL && localStorage.getItem(DEV) === "1";
   function showDev() { document.body.classList.toggle("dev", dev()); const b = $(".devs"); b?.setAttribute("aria-checked", dev()); }
-  const howText = () => (T2kEmbed.on() && sound() && T2kEmbed.how() === "apple" ? `<small class="hint">Je hoort fragmenten, met dank aan iTunes.</small>` : "");
-  const sayHow = () => { const el = $("#spHow"); if (el) el.innerHTML = howText(); };
   let told = {};                                                // the story you're in: its facts, cards (chance picks their songs only once) and where you are
   let lamp = null;                                              // the searchlight that's on
   const land = () => told.cards.find((c) => c.world).world, tour = () => land().top.map((x) => [x.code, x.ink, x.look, x.haste]);      // { top: number five to one, list: the songs of the winner }
@@ -1203,7 +1201,7 @@ window.T2kYou = (() => {
     if (!T2kEmbed.on()) T2kEmbed.stop();                        // Spotify was linked just now
     const cal = on ? 2 : 1;                                     // where the calendar is: the page about the sound comes before it, if there's any
     if (told.f !== f) told = { f, cards: f && !skipped ? pages(f) : [], at: 0, seen: new Set(told.seen?.has(told.cal) ? [...Array(cal)].map((_, i) => i + 1) : []) }; told.cal = cal;      // seen: the pages you've been at, without animations from then on
-    const pair = T2kLink.linked() && !told.plain && told.cards[0]?.wall && told.cards[1]?.sift, list = told.cards.filter((c) => (pair ? !c.flat && !c.sift : c.wall || !staged(c))).map((c) => (pair && c.wall ? { ...c, hear: told.cards[1].song || c.hear } : c)), acts = pair ? list.filter(staged) : [];
+    const pair = (T2kLink.linked() || T2kLink.came()) && !told.plain && told.cards[0]?.wall && told.cards[1]?.sift, list = told.cards.filter((c) => (pair ? !c.flat && !c.sift : c.wall || !staged(c))).map((c) => (pair && c.wall ? { ...c, hear: told.cards[1].song || c.hear } : c)), acts = pair ? list.filter(staged) : [];
     noRepeats(list, pair); tones(list.slice(acts.length), acts.some((c) => c.spin) ? "wine" : "black");
     told.kinds = ["begin", ...(on ? ["geluid"] : []), "kalender", ...(skipped ? ["niet gestemd"] : list.map((c) => kindOf(c, pair)))];
     const big = (t, unit) => `<h2 style="--len:${Math.max(String(t).replace(/&[^;]+;/g, "x").length, 3)}"><span class="fit">${t}</span>${unit ? ` <small>${unit}</small>` : ""}</h2>`;
@@ -1214,7 +1212,7 @@ window.T2kYou = (() => {
     const editions = twin ? "" : all.length < 2 ? `<div class="edition"></div>` : `<div class="edition${there}"><p>Welke Wrapped wil je zien?</p><details><summary>${f.year}</summary><div role="group" aria-label="Welk jaar?">${all.map((y) => `<button type="button" class="hit chip${y === f.year ? " on" : ""}" data-wrapped="${go(y)}" aria-pressed="${y === f.year}">${y}</button>`).join("")}</div></details></div>`;      // the latest first
     const trying = !TRIAL ? "" : `<details class="trying"><summary>Kies de landing</summary><div>${Object.entries(WAYS).map(([k, t]) => `<button type="button" class="hit chip${k === landing ? " on" : ""}" data-way="${k}" aria-pressed="${k === landing}">${t}</button>`).join("")}</div>${landing === "rad" ? `<div><button type="button" class="hit chip${yearly ? " on" : ""}" data-yearly aria-pressed="${yearly}">Rad voor het jaar</button></div>` : ""}<div><button type="button" class="hit chip" data-copy>Kopieer alles</button></div></details>`;
     const cover = `<section class="leaf cover${again}"><div><p class="query">Wie ben je?</p>${twin ? `<div class="twin">${asks(who)}${turns}</div>` : asks(who)}${editions}${!on ? `<div class="link${there}"${who ? "" : " hidden"}><button type="button" class="small" id="joinSp">Koppel Spotify</button></div>` : ""}${trying}</div>${who ? `<i class="swipe" aria-hidden="true"></i>` : ""}</section>`;
-    const loud = `<section class="leaf loud t-wine"><div><i class="horn">${HORN}</i><p class="query">Zet je geluid aan</p><label class="switch"><span>Muziek speelt mee</span><input type="checkbox" role="switch" id="along"${sound() ? " checked" : ""}></label><div id="spHow">${howText()}</div></div></section>`;      // only when there's something to hear
+    const loud = `<section class="leaf loud t-wine"><div><i class="horn">${HORN}</i><p class="query">Zet je geluid aan</p><label class="switch"><span>Muziek speelt mee</span><input type="checkbox" role="switch" id="along"${sound() ? " checked" : ""}></label></div></section>`;      // only when there's something to hear
     const years = `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">${y}</button>`).join("")}</div>`;
     const skip = `<section class="leaf skip"><div><h3>Maar jij hebt helaas niet gestemd...</h3><h3>Volgend jaar beter?</h3>${other.length ? `<p>Zie hier je Wrapped van andere jaren</p>${years}` : ""}</div></section>`;      // instead of all the cards
     const tune = (s) => s ? `<i class="tune" data-tune="${s.id}" hidden></i>` : "";      // the song that plays along; nothing to see
@@ -1752,14 +1750,14 @@ window.T2kYou = (() => {
       if (e.target.closest("#joinSp")) T2kLink.settings();
       if (e.target.closest(".devs")) {
         const was = sound(); localStorage.setItem(DEV, dev() ? "0" : "1"); showDev(); dispatchEvent(new Event("resize"));
-        const along = $("#along"); if (along) along.checked = sound(); sayHow();
+        const along = $("#along"); if (along) along.checked = sound();
         if (sound() !== was && T2kEmbed.on()) { if (sound()) told.play?.(); else T2kEmbed.stop(); }
       }
     });
     $("#extra").addEventListener("input", (e) => { if (e.target.closest(".tempo")) { setTempo(e.target.value); } });
     $("#extra").addEventListener("change", (e) => {
       if (e.target.closest(".tempo")) { told.seen.delete(told.at); return draw(); }      // this page again, at the new speed
-      if (e.target.id === "along") { localStorage.setItem(SOUND, e.target.checked ? "1" : "0"); sayHow(); if (T2kEmbed.on()) { if (sound()) T2kEmbed.card(null, sound); else T2kEmbed.stop(); } } });
+      if (e.target.id === "along") { localStorage.setItem(SOUND, e.target.checked ? "1" : "0"); if (T2kEmbed.on()) { if (sound()) T2kEmbed.card(null, sound); else T2kEmbed.stop(); } } });
   }
   function leave(list, id) {                                    // to a song in one of the lists; back leads to where you were on Stats
     if (view === "you") cut.at = { page: scrollY, list: $(".votes .ten").scrollTop };

@@ -417,10 +417,11 @@ const JOBS = {
   async music() {
     const now = () => T2kEmbed.now(), box = () => $("#leaves"), page = async (n) => { box().scrollTop = $$(".leaf")[n].offsetTop; await wait(900); };
     localStorage["t2k-story-sound"] = "1"; await tab("story"); await until("Wrapped", () => $(".cover [data-me]")); ok("nothing fetched before a name", now().kept <= 1, JSON.stringify(now()));
-    click(".cover [data-me]"); await wait(100); ok("it says where the clips come from", /iTunes/.test($("#spHow").textContent), $("#spHow").textContent);
+    click(".cover [data-me]"); await wait(100); ok("nothing about where the clips come from", !/iTunes/.test($("#leaves").textContent));
     await until("the songs of this Wrapped", () => now().plan > 2 && now().kept >= now().plan, 8000);
     await page(1); await until("the calendar has music", () => now().playing, 5000); const first = now().loaded;
-    const all = $$(".leaf").map((l, i) => [i, l]).filter(([, l]) => l.querySelector("[data-tune]")); let other = 0;
+    const all = $$(".leaf").map((l, i) => [i, l]).filter(([, l]) => l.querySelector("[data-tune]") && !l.closest(".pair")); let other = 0;
+    await page($$(".leaf").findIndex((l) => l.matches(".chose"))); await until("the wheel has music of its own", () => now().loaded !== first && now().playing, 25000);
     for (const [i] of all.slice(0, 4)) { await page(i); if (now().loaded !== first && now().playing) other++; }
     ok("other pages have songs of their own", other > 0, String(other)); ok("no player of Spotify", !window.Spotify && !window.SpotifyIframeApi && !$(".dock"));
     { const h = $(".hall"); await page($$(".leaf").indexOf(h)); let hits = 0;      // some of the made-up songs have no clip: then what plays goes on
@@ -452,7 +453,7 @@ const JOBS = {
     const go = async (text) => { $("#gatePw").value = text; click("#gateForm .do"); await until("an answer", () => !$("#gateForm .do").disabled, 15000); };
     await go("not-the-password"); ok("a wrong password says so", $("#gate").open && /Geen lijst/.test($("#gateMsg").textContent), $("#gateMsg").textContent);
     await go(` ${PASS} `); ok("the right one opens Wrapped", !$("#gate").open && $(".leaf.cover"));
-    click(".cover [data-me]"); await wait(100); ok("without Spotify there's a button for it", $("#joinSp, #spHow")); await tab("own"); same("the list has its name", $("#title").textContent, "Geheim fruit");
+    click(".cover [data-me]"); await wait(100); ok("a page about the sound", $(".leaf.loud")); ok("without Spotify too: the mosaic and the wheel", $(".leaf.mosaic") && $(".leaf.spin")); await tab("own"); same("the list has its name", $("#title").textContent, "Geheim fruit");
     await tab("you"); same("votes of other years count for yourself", Number($(".tiles b").textContent), 32);
     await ask({ reload: "", then: "gate2", checks: checks.splice(0) });
   },

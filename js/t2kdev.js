@@ -3,7 +3,7 @@
 // everybody gets what's in the code. So first put what was chosen there; "Kopieer alles" gives it as text, and DEVELOPING.md says what goes where.
 // On localhost it always works both ways: ?dev=0 shows Wrapped as it will be then, ?dev=1 has the controls also when BUILDING is off.
 window.T2kDev = (() => {
-  const BUILDING = true;
+  const BUILDING = false;
   const asked = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? new URLSearchParams(location.search).get("dev") : null;
   const on = asked === null ? BUILDING : asked !== "0", version = new URL(document.currentScript.src).searchParams.get("v");
   // What's kept on the device under this name; nothing at all when we're not building.

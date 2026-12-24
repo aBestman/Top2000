@@ -36,8 +36,7 @@ JOBS["speed"] = ("speed", {}, "phone", {"link": True, "slow": 4})      # only wh
 # Every page of Wrapped takes longest: the voters in three parts, side by side.
 for _name, _size, _o in [("wrapped", "phone", {"link": True, "share": True}), ("wrapped-small", "small", {"link": True}), ("wrapped-desktop", "desktop", {"link": True}),
                          ("unlinked", "phone", {"share": True}), ("unlinked-small", "small", {})]:
-    for _i in range(3 if "link" in _o else 1):
-        JOBS[_name + (f"-{_i + 1}" if "link" in _o else "")] = ("pages", {"part": [_i, 3 if "link" in _o else 1]}, _size, {**_o, "still": True, "as": _name})
+    for _i in range(3): JOBS[f"{_name}-{_i + 1}"] = ("pages", {"part": [_i, 3]}, _size, {**_o, "still": True, "as": _name})
 
 
 # ------------------------------------------------------------------ the made-up list
