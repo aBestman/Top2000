@@ -9,6 +9,7 @@ js/t2kyou.js          Stats and Wrapped                     js/t2kembed.js  the 
 js/t2khall.js         the hall of fame in Wrapped: the prizes (PRIZES in js/t2kyou.js) in a reel that goes sideways, a portrait (a golden record) to unveil on each panel with its song and list, all the winners on the last one; its looks for dev mode (t2k-hall)
 js/t2kcrew.js         your friends' names on a wheel that stops at who the page is about (Muzikale match, Smaken verschillen)
 js/t2kdev.js          dev mode in Wrapped: the one switch that takes it out (BUILDING), and "Kopieer alles"
+js/t2kapp.js          in the browser: the offer to install the app, on the first page of Wrapped
 js/t2krad.js          when what happens at the wheel in Wrapped (sound, words, movement), and the panel to change it in dev mode (t2k-wheel)
 lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kept by sw.js
 data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)

@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHROMES = [Path(os.environ.get(v, "C:/")) / p for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
            for p in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")]
-SIZES = {"phone": (412, 915), "small": (360, 640), "desktop": (1280, 800)}
+SIZES = {"phone": (412, 915), "small": (360, 640), "browser": (384, 627), "desktop": (1280, 800)}
 # name: (what to run in smoke.js, its arguments, size, options). link: Spotify linked; still: no animations; host: 127.0.0.1 has no test list, so the password screen.
 JOBS = {
     "engine": ("engine", {}, "phone", {}),
@@ -35,7 +35,7 @@ JOBS = {
 JOBS["speed"] = ("speed", {}, "phone", {"link": True, "slow": 4})      # only when you ask for it
 # Every page of Wrapped takes longest: the voters in three parts, side by side.
 for _name, _size, _o in [("wrapped", "phone", {"link": True, "share": True}), ("wrapped-small", "small", {"link": True}), ("wrapped-desktop", "desktop", {"link": True}),
-                         ("unlinked", "phone", {"share": True}), ("unlinked-small", "small", {})]:
+                         ("wrapped-browser", "browser", {"link": True}), ("unlinked", "phone", {"share": True}), ("unlinked-small", "small", {})]:
     for _i in range(3): JOBS[f"{_name}-{_i + 1}"] = ("pages", {"part": [_i, 3]}, _size, {**_o, "still": True, "as": _name})
 
 

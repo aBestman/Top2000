@@ -905,7 +905,8 @@ window.T2kYou = (() => {
   }
   function ring(W, H, n) {                                      // the wheel on a page of W x H: { R: its radius, D: a cover, y: its middle, S: the cover it stops at }
     const w = Math.min(W / 3.2, H * .2, 200), D = w * 1.9, R = w / (2 * Math.sin(Math.PI / n));      // w: a piece at the rim; three of them and a bit of two more, down to the tabs
-    return { R, D, y: H - 66 - D + R, S: 2 * R * Math.sin((3 * Math.PI) / n) };
+    const top = H - 66 - D, sinks = Math.max(0, Math.min(.6 * H - top, (760 - H) * .5));      // a low page (a browser with its bars): it sinks, which leaves the words more room
+    return { R, D, y: top + sinks + R, S: 2 * R * Math.sin((3 * Math.PI) / n) };
   }
   function piece(k, R, D, n, wide = 0) {                                  // the outline of a cover, in parts of it: k = 0 the whole square, 1 a piece of the wheel; wide = 1: over the pieces beside it too
     const half = mid(Math.PI / n + .4 / R, (3 * Math.PI) / n, wide), all = [], at = (far, x, y, j) => { const a = half * j; all.push([mid(x, .5 + (far * Math.sin(a)) / D, k), mid(y, (R - far * Math.cos(a)) / D, k)]); };      // .4: no hairlines in between
@@ -967,13 +968,19 @@ window.T2kYou = (() => {
     tells.style.opacity = sheds || 1;
     stage.querySelector(".duel").style.top = `${head.offsetTop}px`; tells.firstChild.style.height = `${head.offsetHeight}px`;
     if (asks.said !== page) { asks.said = page; asks.innerHTML = chose(spins()[page].of); }
+    const room = rest - R - 14 - head.offsetTop;                // the words stay above the wheel: too many for a low page (a browser with its bars), and they get smaller
+    for (const el of [asks, tells]) {
+      const key = `${el.said} ${W} ${H} ${head.offsetTop}`; if (el.fits === key) continue;
+      el.fits = key; el.style.width = el.style.scale = ""; el.small = Math.max(.5, Math.min(1, room / el.offsetHeight));
+      if (el.small < 1) { el.style.width = `${100 / el.small}%`; el.style.scale = el.small; el.style.transformOrigin = "0 0"; }
+    }
     asks.style.opacity = own ? (m.read ? 1 - soft(part(t, stop + rad("weg"), stop + rad("weg") + rad("wegt"))) : 0) : 1;
     [...asks.children].forEach((el, i) => { const from = begins + i * rad("regel"); el.style.opacity = own ? 1 : part(t, from, from + rad("fade")); });
     [...tells.children].forEach((el, i) => { const from = stop + T2kRad.words()[i], k = sheds ? 1 : own ? soft(part(t, from, from + rad("fade2"))) : 0; el.style.opacity = k; el.style.translate = `0 ${(1 - k) * 18}px`; });
     stage.classList.toggle("spun", own && t >= stop); stage.classList.toggle("none", own && !spins()[page].song); stage.classList.toggle("calls", own && t >= stop + PEEKS);
     stage.querySelector(".lists").style.bottom = `${H - rest + R + 14}px`;      // clear of the wheel
     if (own && t >= stop + PEEKS) {                                             // the bubble: between the words and the wheel, or on the wheel when there's no room
-      const call = stage.querySelector(".call"), low = rest - R - 34, free = low - call.offsetHeight - 10 > head.offsetTop + tells.offsetHeight;
+      const call = stage.querySelector(".call"), low = rest - R - 34, free = low - call.offsetHeight - 10 > head.offsetTop + tells.offsetHeight * tells.small;
       call.style.bottom = free ? `${H - low}px` : "calc(104px + env(safe-area-inset-bottom))";
     }
   }
@@ -995,7 +1002,7 @@ window.T2kYou = (() => {
     lists.innerHTML = `<p class="mine" style="height:${stage.querySelector(".head").offsetHeight}px">${spins()[page].every}</p><div class="slab"><ul class="rows" tabindex="0">${spins()[page].list.map((s) => { const n = told.f.step(s), spot = `plek ${num(told.f.nl(s))}`; return `<li><span><b>${esc(s.t)}</b><small>${esc(s.a)}</small></span><em>${n ? `<i class="${n > 0 ? "up" : "down"}">${plus(n)}</i><small>naar ${spot}</small>` : `<i class="entered">${spot}</i>`}</em></li>`; }).join("")}</ul></div>`;
     lists.style.top = `${stage.querySelector(".head").offsetTop}px`; goesOn(lists.querySelector(".rows"));
     const call = stage.querySelector(".call"); stage.classList.remove("calls");
-    if (own) { call.hidden = true; void stage.offsetWidth; call.textContent = spins()[page].call; call.hidden = spins()[page].list.length < 2; }      // one song: you've just seen it. On the pages in between the one before fades out, with its own words
+    if (own) { call.hidden = true; void stage.offsetWidth; call.innerHTML = `${spins()[page].call}<i class="wijs" aria-hidden="true"></i>`; call.hidden = spins()[page].list.length < 2; }      // one song: you've just seen it. On the pages in between the one before fades out, with its own words
     stage.again = () => { d = disc(stage); wheelAt(stage, d, m, t); };
     const TURNS = () => rad("draai"), told2 = () => (m.first ? TURNS() + rad("tekst1") : rad("tekst")) + stage.querySelector(".duel > div").children.length * rad("regel") + 200;
     const step = (now) => {
@@ -1211,7 +1218,7 @@ window.T2kYou = (() => {
     const twin = yearly && landing === "rad", turns = twin && all.length > 1 ? `<div class="drum spinner${there}" role="group" aria-label="Welke Wrapped wil je zien?"><ul>${all.map((y) => `<li><button type="button" data-wrapped="${go(y)}" aria-pressed="${y === f.year}"><span>${y}</span></button></li>`).join("")}</ul></div>` : "";
     const editions = twin ? "" : all.length < 2 ? `<div class="edition"></div>` : `<div class="edition${there}"><p>Welke Wrapped wil je zien?</p><details><summary>${f.year}</summary><div role="group" aria-label="Welk jaar?">${all.map((y) => `<button type="button" class="hit chip${y === f.year ? " on" : ""}" data-wrapped="${go(y)}" aria-pressed="${y === f.year}">${y}</button>`).join("")}</div></details></div>`;      // the latest first
     const trying = !TRIAL ? "" : `<details class="trying"><summary>Kies de landing</summary><div>${Object.entries(WAYS).map(([k, t]) => `<button type="button" class="hit chip${k === landing ? " on" : ""}" data-way="${k}" aria-pressed="${k === landing}">${t}</button>`).join("")}</div>${landing === "rad" ? `<div><button type="button" class="hit chip${yearly ? " on" : ""}" data-yearly aria-pressed="${yearly}">Rad voor het jaar</button></div>` : ""}<div><button type="button" class="hit chip" data-copy>Kopieer alles</button></div></details>`;
-    const cover = `<section class="leaf cover${again}"><div><p class="query">Wie ben je?</p>${twin ? `<div class="twin">${asks(who)}${turns}</div>` : asks(who)}${editions}${!on ? `<div class="link${there}"${who ? "" : " hidden"}><button type="button" class="small" id="joinSp">Koppel Spotify</button></div>` : ""}${trying}</div>${who ? `<i class="swipe" aria-hidden="true"></i>` : ""}</section>`;
+    const cover = `<section class="leaf cover${again}"><div><p class="query">Wie ben je?</p>${twin ? `<div class="twin">${asks(who)}${turns}</div>` : asks(who)}${editions}${!on ? `<div class="link${there}"${who ? "" : " hidden"}><button type="button" class="small" id="joinSp">Koppel Spotify</button></div>` : ""}${trying}</div>${who ? `<i class="swipe" aria-hidden="true"></i>` : ""}${T2kApp.html()}</section>`;
     const loud = `<section class="leaf loud t-wine"><div><i class="horn">${HORN}</i><p class="query">Zet je geluid aan</p><label class="switch"><span>Muziek speelt mee</span><input type="checkbox" role="switch" id="along"${sound() ? " checked" : ""}></label></div></section>`;      // only when there's something to hear
     const years = `<div class="end whens">${other.map((y) => `<button type="button" class="small" data-wrapped="${go(y)}">${y}</button>`).join("")}</div>`;
     const skip = `<section class="leaf skip"><div><h3>Maar jij hebt helaas niet gestemd...</h3><h3>Volgend jaar beter?</h3>${other.length ? `<p>Zie hier je Wrapped van andere jaren</p>${years}` : ""}</div></section>`;      // instead of all the cards

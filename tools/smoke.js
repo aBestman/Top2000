@@ -235,6 +235,7 @@ const JOBS = {
           const seen = stage || leaf, text = seen.innerText, div = leaf.matches(".intro") ? null : seen.firstElementChild?.matches(".sleeve") ? seen.children[1] : seen.querySelector(":scope > div");
           ok(`${where}: nothing undefined`, !BAD.test(text), text.match(BAD));
           if (leaf.matches(".cover")) ok(`${where}: clear of the tabs`, Math.max(...[...div.children].map((el) => el.getBoundingClientRect().bottom)) <= $("#tabs").getBoundingClientRect().top, "it runs on below them");
+          else if (leaf.matches(".spin") && $(".stage .disc .best")) { const words = $(".duel > :last-child").getBoundingClientRect(), rim = $(".stage .disc .best").getBoundingClientRect().top; ok(`${where}: the words stay above the wheel`, words.bottom <= rim, `${words.bottom} ${rim}`); }
           else if (div && !stage && !leaf.matches(".hall")) ok(`${where}: it all fits`, div.scrollHeight <= div.clientHeight + 4 && div.scrollWidth <= div.clientWidth + 26, () => `${div.scrollWidth} × ${div.scrollHeight} in ${div.clientWidth} × ${div.clientHeight}`);
           const out = $$("h2, h3, p, b, strong, small, em, button", seen).filter((el) => !el.closest(".lists, .disc, .graph, .strip, .rows, .paneel:not(.zaal), [hidden]") && getComputedStyle(el).visibility !== "hidden").filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); });
           ok(`${where}: nothing sticks out`, !out.length, () => out.map((el) => `${el.tagName}.${el.className} "${el.textContent.slice(0, 30)}"`).join(", "));
@@ -417,6 +418,8 @@ const JOBS = {
   async music() {
     const now = () => T2kEmbed.now(), box = () => $("#leaves"), page = async (n) => { box().scrollTop = $$(".leaf")[n].offsetTop; await wait(900); };
     localStorage["t2k-story-sound"] = "1"; await tab("story"); await until("Wrapped", () => $(".cover [data-me]")); ok("nothing fetched before a name", now().kept <= 1, JSON.stringify(now()));
+    const offer = $(".appje");
+    if (matchMedia("(pointer: coarse)").matches) { let asked = 0; dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: () => asked++, userChoice: Promise.resolve() })); ok("it can: the offer", !offer.hidden); click(".appje .neem"); await wait(50); ok("the browser asks, and the offer goes", asked === 1 && offer.hidden); }
     click(".cover [data-me]"); await wait(100); ok("nothing about where the clips come from", !/iTunes/.test($("#leaves").textContent));
     await until("the songs of this Wrapped", () => now().plan > 2 && now().kept >= now().plan, 8000);
     await page(1); await until("the calendar has music", () => now().playing, 5000); const first = now().loaded;
