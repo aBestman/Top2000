@@ -213,7 +213,7 @@ window.T2kYou = (() => {
       return `<path class="${on && on !== p ? "dim" : ""}" data-fate="${p.key}" stroke="${p.color}" d="M${pt(from)}A${R} ${R} 0 0 1 ${pt(half)}A${R} ${R} 0 0 1 ${pt(to)}"><title>${p.name}: ${many(p.n, "vote")} (${pct(p.n / all)})</title></path>`;
     }).join("");
     const place = (s) => f.place(s, y) || 1e5, list = mine.filter((s) => !on || f.fate(s, y) === on.key).sort((a, b) => f.count(b) - f.count(a) || place(a) - place(b));      // the most votes by you (of all years) first, then by the Top 2000; not in it: after those that are
-    return `<section class="pane votes"><div class="head"><h2>Your votes</h2><div class="years" role="group" aria-label="Year">${[null, ...f.years].map((x) =>
+    return `<section class="pane votes"><div class="head"><h2>Your votes</h2><div class="years" role="group" aria-label="Year">${[null, ...[...f.years].reverse()].map((x) =>
       `<button type="button" data-year="${x || ""}" aria-pressed="${x === y}">${x || "All"}</button>`).join("")}</div></div>
       <div class="split"><svg class="ring" viewBox="0 0 160 160" aria-hidden="true">${ring}<text x="80" y="88">${fmt(shown)}</text><text class="of" x="80" y="106">${shown === 1 ? "vote" : "votes"}</text></svg>
       <ul class="fates">${parts.map((p) => `<li><button type="button" data-fate="${p.key}" aria-pressed="${p === on}"${on && on !== p ? ` class="dim"` : ""}><i style="--c:${p.color}"></i><span>${p.name}</span><b>${fmt(p.n)}</b></button></li>`).join("")}</ul></div>

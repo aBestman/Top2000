@@ -104,6 +104,10 @@ const JOBS = {
     // live (on localhost it's always the 28th of December)
     ok("the live button", !$("#live").hidden); click("#live"); await wait(150); const h = $(".hour > h2.now");
     ok("brings you to the hour on air", h && Math.abs(h.getBoundingClientRect().top - $("#bar").getBoundingClientRect().bottom) < 40, () => h?.getBoundingClientRect().top);
+    const airs = $(".song.airs"), box = airs?.getBoundingClientRect(), airId = Number(airs?.dataset.id), airPos = T().byYear.at(-1).indexOf(airId) + 1;
+    ok("and to one song, in the middle of the page", $$(".song.airs").length === 1 && box.top > $("#bar").getBoundingClientRect().bottom + 40 && box.bottom < innerHeight, () => box?.top);
+    ok("a song of that hour", h.parentNode.contains(airs) && airPos > 0, airPos); ok("a link to what Radio 2 played", $("em a", h)?.href === "https://www.nporadio2.nl/gedraaid");
+    ok("the length of every song", T().seconds[last].length === 2000 && T().seconds[last].every((x) => x >= 80 && x <= 1600));
     scrollTo(0, 3000); await wait(80); ok("the button to the top", !$("#top").hidden);
     // the own list
     await tab("own"); const own = rows().length; ok("the own list, with who voted", own > 10 && rows().every((li) => $("[data-voter]", li)));
@@ -144,6 +148,7 @@ const JOBS = {
       const rank = $$(".ten em").map((e) => [Number($("i", e).textContent), Number(e.lastChild.textContent.replace(/\D/g, "")) || 1e5]); ok(`the most votes first, then the Top 2000 (voter ${i + 1})`, rank.every(([v, p], k) => !k || v < rank[k - 1][0] || (v === rank[k - 1][0] && p >= rank[k - 1][1])), () => JSON.stringify(rank.slice(0, 9)));
       let n = 0; for (const year of $$(".votes .years [data-year]").map((b) => b.dataset.year).filter(Boolean)) { click(`.votes .years [data-year="${year}"]`); n += Number($(".ring text").textContent); }
       same(`its years add up too (voter ${i + 1})`, n, all);
+      const ys = $$(".votes .years [data-year]").map((b) => Number(b.dataset.year)); ok("All first, then the newest year", !ys[0] && ys.slice(1).every((y, i, a) => !i || y < a[i - 1]));
       click('.votes .years [data-year=""]'); click(".fates button"); const part = Number($(".ring text").textContent); same(`a part of the ring (voter ${i + 1})`, part, Number($(".fates [aria-pressed=true] b").textContent));
       click('.votes [data-song]'); ok(`a song unfolds (voter ${i + 1})`, $(".about .facts") && !BAD.test($(".about").textContent));
       for (const d of $$(".match")) d.open = true; ok(`the others (voter ${i + 1})`, !BAD.test(y.textContent));

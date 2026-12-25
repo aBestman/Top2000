@@ -75,7 +75,9 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
 - **Broadcast hours** (`hours` in data/top2000.json, per edition): `last` = the last hour on air (Dutch time), `from` =
   the first position of each hour, one hour back each time. Read from the headings on nporadio2.nl/top2000 (2021-2026;
   25 Dec 00:00 to 31 Dec 24:00, 168 hours each; NPO has none for 2020 and 2010). They come along when the Top 2000 tools read the list from nporadio2.nl; NPO's spreadsheet doesn't have them. Shown unless turned off in Settings (`t2k-broadcast`).
-- **Live button** (index.html) only shows during the broadcast. On localhost it's pretended to be 28 Dec 14:30;
+- **The song on air** (`playing` in js/t2klist.js) is worked out from the list, not read from NPO (their site can't be read from another website): the hour,
+  the order in it and `seconds` in data/top2000.json (per edition: the length of #1, #2, …; written by `song_lengths.py <year>` of the yearly tools; without it every song counts the same).
+- **Live button** (index.html) goes to that song and only shows during the broadcast. On localhost it's pretended to be 28 Dec 14:30;
   `?now=2026-12-30T08:15` = another moment, `?now=real` = the real time. Anywhere else it's always the real time.
 - **Two lists** (index.html): tabs at the bottom or swiping; `?list=own` is your own list, made by `Engine.t2k.own()` in
   the same shape as the Top 2000 (most votes first; the edition of a year counts all votes up to that year). It

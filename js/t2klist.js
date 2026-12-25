@@ -386,12 +386,24 @@
     }
     return null;
   }
-  function onAir() {                                            // the button and the mark on the hour
+  // The song that's on now, worked out from the list: the songs of the hour go from the highest number down, and take their
+  // share of it by how long they are (T.seconds[year], by position; without it all the same). From 6:00 on there's news around
+  // the hour. Compared with what Radio 2 played on 25 December 2026: right 80% of the time, otherwise one song off.
+  // NPO's own site can't be read from another website; "On air" links to it.
+  function playing(l) {
+    const h = hoursOf(l.year).find((x) => x.t === l.t), long = T.seconds?.[l.year], [from, to] = Number(clock.format(l.t).slice(0, 2)) < 6 ? [1.5, 60] : [6, 55.5];
+    const places = Array.from({ length: h.to - h.from + 1 }, (_, i) => h.to - i), len = (p) => long?.[p - 1] || 235;
+    let left = Math.max(0, ((clockNow() - l.t) / 6e4 - from) / (to - from)) * places.reduce((n, p) => n + len(p), 0);
+    return T.byYear[T.years.indexOf(l.year)][(places.find((p) => (left -= len(p)) < 0) || h.from) - 1];
+  }
+  function onAir() {                                            // the button, the mark on the hour and on the song
     const l = airing(), h = l && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
+    const li = l && l.year === year ? $(`.song[data-id="${playing(l)}"]`) : null, was = $(".song.airs");
     $("#live").hidden = !l;
+    if (was !== li) { was?.classList.remove("airs"); li?.classList.add("airs"); }
     if (old === h) return;
     if (old) { old.classList.remove("now"); old.querySelector("em").remove(); }
-    if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", "<em>On air</em>"); }
+    if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", `<em><a href="https://www.nporadio2.nl/gedraaid" target="_blank" rel="noopener" title="What Radio 2 has played">On air<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8 8 2M3.5 2H8v4.5"/></svg></a></em>`); }
   }
   setInterval(() => { if (T) onAir(); }, 15000);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) onAir(); });
@@ -403,9 +415,9 @@
     filter = null; artist = null; opened = null; timed = true;
     localStorage.setItem(HOURS, "1");
     draw();
-    const hour = $(`.hour[data-t="${l.t}"]`), top = $("#bar").getBoundingClientRect().bottom - 4;   // its heading just under the bar
-    scrollBy(0, hour.getBoundingClientRect().top - top);
-    hold(hour, top);
+    const li = $(".song.airs"), tall = li.offsetHeight, top = Math.max($("#bar").getBoundingClientRect().bottom + 76, (innerHeight - tall) / 2);   // in the middle, under the heading of its hour
+    scrollBy(0, li.getBoundingClientRect().top - top);
+    hold(li, top);
   });
 
   // ---------------------------------------------------------------- back to the top
