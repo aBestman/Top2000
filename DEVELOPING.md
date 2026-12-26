@@ -99,7 +99,7 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
 - **Last.fm** (Settings; `t2k-fm` = `{ sk, name, sent, last, done, queue }`): what you hear with that button, by Last.fm's rule (half the song or 4 minutes; `spans` = when the player really moved on), only with a
   song Radio 2 named, or one between two of those: the order is fixed (`played()` in js/t2klist.js). Their page is late at times, so `t2k-fm-heard` keeps when there was sound for an hour. The Pi signs (`/fm`, `/fm/link`, `/fm/now`, `/fm/scrobble`), with the key and secret in its `/etc/radio2.env`; the session key is only on the device. What fails waits in `queue`.
   Test: `py -I tools/test.py radio`.
-- **Great Escape and Last Call**: predicted, not counted. `data/top2000_flags.json`, per edition by place, made by `forecast.py` of the yearly tools from earlier editions only: a chance of 50% or more to
+- **Great Escape and Last Call**: predicted, not counted. `data/top2000_flags.json`, per edition by place, made by `forecast.py` of the yearly tools from earlier editions and other listener polls: a chance of 55% or more to
   drop out next time = `last`; still there after that = `escape`. After a new edition: run it again.
 - **Hearts** (the Top 2000): `t2k-likes`, by artist and title, on the device only. `liked` is in `LABEL`, so the badges' filter and the address know it.
 - **Notifications** (Settings; js/t2kring.js, the end of sw.js, `Plan` and below in pi/radio2.py; `t2k-ring` = `{ on, minutes, who, sent }`; `who` = names from any list on the device, without it: you): Web Push. The Pi makes its own key, gets the push address of a phone
