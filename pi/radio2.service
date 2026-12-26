@@ -1,0 +1,19 @@
+# /etc/systemd/system/radio2.service: keeps radio2.py running, also after a restart, with as few rights as possible
+[Unit]
+Description=Which song is on NPO Radio 2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/bin/radio2.py
+Restart=always
+RestartSec=10
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=80M
+
+[Install]
+WantedBy=multi-user.target

@@ -476,6 +476,13 @@ const JOBS = {
     // a list of only later (or earlier) years, while Wrapped is about another year
     await tab("story"); { const o = $("[data-other]"), y = o?.options[1]?.value; ok("the last page: the other years in a list", o && o.value === "-" && o.options.length > 1); if (y) { o.value = y; o.dispatchEvent(new Event("change", { bubbles: true })); await wait(60); ok("and one of those", $(".edition summary").textContent === y && !BAD.test($("#leaves").textContent)); } }
     const other = $(".cover [data-wrapped]:not(.on)"); if (other) { click(other); await wait(60); ok("Wrapped of another year", !BAD.test($("#leaves").textContent)); }
+    click("#gear"); ok("it opens on Wrapped unless you say so", !$("#opens").checked); click("#opens"); click("#closeSet");
+    await ask({ reload: "", then: "gate3", checks: checks.splice(0) });
+  },
+  async gate3() {                                               // and once more, now with the Top 2000 to start on
+    expected = ["404", "No own list", "Nope", "No list for this password"];
+    await until("it opens on the Top 2000", () => rows().length === 2000 && !$("#tabs").hidden, 15000); ok("not on Wrapped", !$(".leaf") && $('[data-list="t2k"]').getAttribute("aria-selected") === "true"); same("the light in the bar is there too", $("#thumb").style.translate, "100%");
+    await tab("story"); ok("Wrapped is still there", $(".leaf.cover")); click("#gear"); ok("the setting is kept", $("#opens").checked); click("#opens"); ok("and off again", !localStorage["t2k-opens"]); click("#closeSet");
   },
 
   // ---------------------------------------------------------------- without internet

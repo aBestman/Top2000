@@ -389,12 +389,51 @@
   // The song that's on now, worked out from the list: the songs of the hour go from the highest number down, and take their
   // share of it by how long they are (T.seconds[year], by position; without it all the same). From 6:00 on there's news around
   // the hour. Compared with what Radio 2 played on 25 December 2026: right 80% of the time, otherwise one song off.
-  // NPO's own site can't be read from another website; "On air" links to it.
+  // NPO's own site can't be read from another website; "On air" links to it. A Raspberry Pi can pass the song on (pi/radio2.py):
+  // then it's that one, and the estimate is for when the Pi doesn't answer. On localhost ?radio=http://localhost:8770 is another one.
+  const RADIO = "", radio = (location.hostname === "localhost" && new URLSearchParams(location.search).get("radio")) || RADIO;
+  let heard = null, deaf = 0;                                   // { id, pos, from, until }; how many times in a row there was no answer
+  const letters = (s) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function alike(a, b) {                                        // 0 to 1: how many pairs of letters they share
+    const pairs = (s) => Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2)), x = pairs(letters(a)), y = pairs(letters(b)), n = x.length + y.length;
+    if (letters(a) === letters(b)) return 1;
+    return n ? 2 * x.filter((p) => { const i = y.indexOf(p); return i >= 0 && y.splice(i, 1); }).length / n : 0;
+  }
+  function recognise({ title, artist, from }) {                 // the song in the list, among those of the hour it started in and the ones around it
+    const at = new Date(`${from.replace(" ", "T")}+01:00`).getTime(), l = airing(), bare = (s) => s.replace(/\(.*?\)/g, "");
+    if (!l || !(at > clockNow() - 36e5 && at < clockNow() + 6e4)) return null;      // of today, just now
+    const ids = T.byYear[T.years.indexOf(l.year)], best = { score: 0 };
+    for (const h of hoursOf(l.year)) if (Math.abs(h.t + 18e5 - at) < 6e6) for (let pos = h.from; pos <= h.to; pos++) {
+      const s = T.songs[ids[pos - 1]];
+      if (!s) continue;
+      const name = Math.max(alike(s.t, title), alike(bare(s.t), bare(title))), score = name + alike(s.a, artist) / 2;
+      if (name > .5 && score > best.score) Object.assign(best, { score, pos, from: at });
+    }
+    return best.pos ? best : null;
+  }
+  async function listen() {
+    const l = T && airing();
+    if (!radio || !l || document.hidden || (shift && radio === RADIO) || (deaf > 2 && deaf++ % 6)) return;      // no answer three times: every two minutes
+    const stop = new AbortController(), late = setTimeout(() => stop.abort(), 9000);
+    try {
+      const { song, age } = await (await fetch(radio, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: stop.signal })).json();
+      heard = song && age < 90 ? recognise(song) : null;
+      if (heard) heard.until = Date.now() + 9e4;
+      deaf = 0;
+    } catch { deaf++; }
+    clearTimeout(late);
+    if (T) onAir();
+  }
   function playing(l) {
+    const ids = T.byYear[T.years.indexOf(l.year)];
+    if (heard && Date.now() < heard.until) {                    // Radio 2 sometimes skips one: long after its end it's the next, if that's in the same hour
+      const over = (clockNow() - heard.from) / 1000 > (T.seconds?.[l.year]?.[heard.pos - 1] || 235) + 240, last = hoursOf(l.year).some((h) => h.from === heard.pos);
+      return ids[heard.pos - (over && !last ? 1 : 0) - 1];
+    }
     const h = hoursOf(l.year).find((x) => x.t === l.t), long = T.seconds?.[l.year], [from, to] = Number(clock.format(l.t).slice(0, 2)) < 6 ? [1.5, 60] : [6, 55.5];
     const places = Array.from({ length: h.to - h.from + 1 }, (_, i) => h.to - i), len = (p) => long?.[p - 1] || 235;
     let left = Math.max(0, ((clockNow() - l.t) / 6e4 - from) / (to - from)) * places.reduce((n, p) => n + len(p), 0);
-    return T.byYear[T.years.indexOf(l.year)][(places.find((p) => (left -= len(p)) < 0) || h.from) - 1];
+    return ids[(places.find((p) => (left -= len(p)) < 0) || h.from) - 1];
   }
   function onAir() {                                            // the button, the mark on the hour and on the song
     const l = airing(), h = l && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
@@ -406,7 +445,8 @@
     if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", `<em><a href="https://www.nporadio2.nl/gedraaid" target="_blank" rel="noopener" title="What Radio 2 has played">On air<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8 8 2M3.5 2H8v4.5"/></svg></a></em>`); }
   }
   setInterval(() => { if (T) onAir(); }, 15000);
-  document.addEventListener("visibilitychange", () => { if (T && !document.hidden) onAir(); });
+  setInterval(listen, 20000); setTimeout(listen, 1500);
+  document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { onAir(); listen(); } });
   $("#live").addEventListener("click", () => {
     const l = airing();
     if (!l) return onAir();
@@ -996,8 +1036,12 @@
   page.addEventListener("pointerup", release);
   page.addEventListener("pointercancel", release);
   // ---------------------------------------------------------------- start
-  // The tab in the address. Without anything in it (you just opened the page) that's Wrapped; the lists always say list=t2k or own.
-  const wanted = () => { const q = new URLSearchParams(location.search); q.delete("now"); q.delete("embed"); return q.size ? q.get("list") : "story"; };
+  // The tab in the address. Without anything in it (you just opened the page) that's Wrapped, or the Top 2000 if you chose so
+  // in Settings (on this device); the lists always say list=t2k or own.
+  const OPENS = "t2k-opens", opens = () => (localStorage.getItem(OPENS) === "t2k" ? "t2k" : "story");
+  $("#opens").checked = opens() === "t2k";
+  $("#opens").addEventListener("change", (e) => (e.target.checked ? localStorage.setItem(OPENS, "t2k") : localStorage.removeItem(OPENS)));
+  const wanted = () => { const q = new URLSearchParams(location.search); q.delete("now"); q.delete("embed"); return q.size ? q.get("list") : opens(); };
   const asked = () => (!tabs.hidden && VIEWS.includes(wanted()) ? wanted() : null);
   function readAddress() {
     const q = new URLSearchParams(location.search), k = q.get("list") === "own" && !tabs.hidden ? "own" : "t2k";
@@ -1031,10 +1075,11 @@
     if (list) offer(list);
     const v = asked();
     readAddress();
-    if (v) { keep(); look(v); } else { document.body.classList.remove("view"); draw(); }      // a list is drawn when you go there
+    if (v) { keep(); look(v); } else { document.body.classList.remove("view"); thumb.style.transition = "none"; mark(); draw(); }      // a list is drawn when you go there
     T2kLink.start({ kind: () => kind, year: () => year, lists, replace, open: visit, say });
-    // The first time (no list on this device): the password. Then straight to Wrapped.
+    // The first time (no list on this device): the password. Then straight to Wrapped, or the Top 2000 if that's where it opens.
     if (!list) own.then((l) => (l ? replace(l, true) : !T2kLink.known() && T2kLink.gate(async (x) => {
+      if (opens() === "t2k") return replace(x, true);
       await Promise.race([Engine.t2k.origins(), new Promise((r) => setTimeout(r, 3000))]);
       offer(x); keep(); look("story"); T2kLink.rematch();
     })));

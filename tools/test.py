@@ -240,7 +240,7 @@ def run(name, port, a, stop=None):
                     (Path(a.shots) / f"{o.get('as', name)}--{s['shot']}.png").write_bytes(data)
                 b.js("smoke.go()")
             elif s.get("stop"): stop(); b.js("smoke.go()")
-            elif s.get("reload"):
+            elif "reload" in s:                            # "" = the bare address
                 b.cmd("Page.navigate", url=base + s["reload"]); time.sleep(.3)
                 for _ in range(200):
                     try:
