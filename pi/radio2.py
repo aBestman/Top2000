@@ -3,6 +3,7 @@
 # Radio 2's page itself; this reads their public home page and passes on one song. See "The song on air" in DEVELOPING.md.
 #   python3 radio2.py          answers on http://127.0.0.1:8770 (this device only; Tailscale Funnel puts it on the internet)
 # It only reads when somebody asks, at most once every 20 seconds however many are watching, and only during the Top 2000.
+# At END it stops by itself (radio2.service then takes it off the internet too). For another year: change END.
 # Nothing is kept or written, and nothing about who asks is passed on. Needs only Python 3.7 or newer.
 import gzip, json, re, sys, threading, time, urllib.request
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
 PAGE, EVERY, PORT = "https://www.nporadio2.nl/", 20, int(sys.argv[1]) if len(sys.argv) > 1 else 8770
+END = datetime(2027, 1, 1, tzinfo=timezone(timedelta(hours=1)))      # Dutch time. With the year: a Pi that starts with its clock behind must not think it's over
 lock, song, read, tried = threading.Lock(), None, 0.0, 0.0
 
 
@@ -61,6 +63,15 @@ class Server(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
+def stop_at_end(server):                            # looks every half minute, because the clock can be put right in between
+    while datetime.now(timezone.utc) < END: time.sleep(min(30, max(.1, (END - datetime.now(timezone.utc)).total_seconds())))
+    server.shutdown()
+
+
 if __name__ == "__main__":
-    print(f"radio2 on http://127.0.0.1:{PORT}", flush=True)
-    Server(("127.0.0.1", PORT), Handler).serve_forever()
+    if datetime.now(timezone.utc) < END:
+        print(f"radio2 on http://127.0.0.1:{PORT} until {END:%d-%m-%Y %H:%M}", flush=True)
+        server = Server(("127.0.0.1", PORT), Handler)
+        threading.Thread(target=stop_at_end, args=(server,), daemon=True).start()
+        server.serve_forever()
+    print("The Top 2000 is over: stopped", flush=True)

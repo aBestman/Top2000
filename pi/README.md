@@ -21,4 +21,7 @@ Give the Pi a neutral name (`radio`): it's in the public address, with the name 
 
    The address it prints goes in `RADIO` in js/t2klist.js.
 
-Taking it out: `sudo tailscale funnel --https=8443 off`, `sudo systemctl disable --now radio2`.
+On 1 January it stops by itself, for good: the service is switched off and the address is no longer on the internet (Tailscale itself stays).
+For another year: put `END` in radio2.py right and do step 1 and 3 again.
+
+Taking it out earlier: `sudo tailscale funnel --https=8443 off`, `sudo systemctl disable --now radio2`.
