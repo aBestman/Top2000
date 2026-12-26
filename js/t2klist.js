@@ -25,6 +25,12 @@
     evergreen: ["Evergreen", "In every edition so far", "M8 1.5 4.5 6h2L3 11h10L9.5 6h2zM8 11v3.5"],
     fresh: ["Fresh release", "Released that year or the year before", "M6 12.5V3l7-1.5V11M6 12.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"],
   };
+  LABEL.liked = ["Liked", "Your hearts, on this device", "M8 13.6 2.9 8.5a3.2 3.2 0 0 1 4.5-4.6l.6.6.6-.6a3.2 3.2 0 0 1 4.5 4.6z"];
+  // Your hearts, by artist and title (the numbers of the songs can change with a new edition). On this device only.
+  const LIKES = "t2k-likes", likeKey = (s) => `${s.a}|${s.t}`;
+  let likes = new Set();
+  try { likes = new Set(JSON.parse(localStorage.getItem(LIKES)) || []); } catch {}
+  const heart = (s) => `<button type="button" class="heart" data-like aria-pressed="${likes.has(likeKey(s))}" aria-label="Like" title="Like">${icon(LABEL.liked[2])}</button>`;
   const NUM = { top10: "10", top100: "100" };                   // icon only: the number says it better than a star
   const icon = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -101,7 +107,7 @@
     return `<li class="song${s.p[yi] ? "" : " out"}${kind === "t2k" && votersOf(id) ? " voted" : ""}" data-id="${id}"><span class="pos">${s.p[yi] || s.p[ci]}${nl ? `<button type="button" class="nl" data-top="${nl.id}" tabindex="-1" title="#${fmt(nl.pos)} in the Top 2000 of ${nl.year}" aria-label="Number ${nl.pos} in the Top 2000 of ${nl.year}: go there">${fmt(nl.pos)}</button>` : ""}</span>
       <div class="what"><h2><button type="button" class="open" aria-expanded="false">${esc(s.t)}</button></h2><p><span class="who">${esc(s.a)}</span>${s.y ? ` <span class="rel">${s.y}</span>` : ""}</p>${labels.length
         ? `<div class="labels">${labels.map((k) => `<button type="button" class="label" data-label="${k}" title="${LABEL[k][0]}">${NUM[k] ? `<span class="num" aria-hidden="true">${NUM[k]}</span>` : ""}${icon(LABEL[k][2])}<span class="name">${LABEL[k][0]}</span></button>`).join("")}</div>` : ""}${kind === "own" ? badges(id) : ""}</div>
-      ${m ? `<span class="chgs">${c.html}${m}</span>` : c.html}</li>`;
+      ${m ? `<span class="chgs">${c.html}${m}</span>` : kind === "own" ? c.html : `<span class="side">${c.html}${heart(s)}</span>`}</li>`;
   }
 
   // ---------------------------------------------------------------- a song opened: its position in every edition
@@ -393,7 +399,7 @@
   // the hour. Compared with what Radio 2 played on 25 December 2026: right 80% of the time, otherwise one song off.
   // NPO's own site can't be read from another website; "On air" links to it. A Raspberry Pi can pass the song on (pi/radio2.py):
   // then it's that one, and the estimate is for when the Pi doesn't answer. On localhost ?radio=http://localhost:8770 is another one.
-  const RADIO = "", radio = (location.hostname === "localhost" && new URLSearchParams(location.search).get("radio")) || RADIO;
+  const RADIO = "https://bestberry.tail5e88bb.ts.net:8443/", radio = (location.hostname === "localhost" && new URLSearchParams(location.search).get("radio")) || RADIO;
   let heard = null, deaf = 0;                                   // { id, pos, from, until }; how many times in a row there was no answer
   const letters = (s) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
   function alike(a, b) {                                        // 0 to 1: how many pairs of letters they share
@@ -426,6 +432,14 @@
     clearTimeout(late);
     if (T) onAir();
   }
+  // Your votes of the latest edition's year (or, if you didn't vote then, all of them) that are in it, for the notifications (js/t2kring.js).
+  function ringing() {
+    const own = lists().own, name = localStorage.getItem("t2k-me"), O = own && (own.tale || own), year = Engine.t2k.data().years.at(-1), last = Engine.t2k.data().years.length - 1, hs = hoursOf(year);
+    if (!O || !hs || !O.people.some((p) => p.name === name)) return null;
+    const mine = O.songs.map((s) => ({ s, by: s.by.find((b) => b.name === name) })).filter((x) => x.by && x.s.real?.p[last]), now = mine.filter((x) => x.by.years.includes(year));
+    const songs = (now.length ? now : mine).map((x) => x.s.real.p[last]).sort((a, b) => a - b);
+    return { name, year, songs, left: songs.filter((p) => hs.find((h) => p <= h.to).t + 36e5 > clockNow()).length };
+  }
   function playing(l) {
     const ids = T.byYear[T.years.indexOf(l.year)];
     if (heard && Date.now() < heard.until) {                    // Radio 2 sometimes skips one: long after its end it's the next, if that's in the same hour
@@ -440,13 +454,27 @@
   function onAir() {                                            // the button, the mark on the hour and on the song
     const l = airing(), h = l && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
     const li = l && l.year === year ? $(`.song[data-id="${playing(l)}"]`) : null, was = $(".song.airs");
-    $("#live").hidden = !l;
+    $("#live").hidden = $("#tune").hidden = !l;
     if (was !== li) { was?.classList.remove("airs"); li?.classList.add("airs"); }
     if (old === h) return;
     if (old) { old.classList.remove("now"); old.querySelector("em").remove(); }
     if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", `<em><a href="https://www.nporadio2.nl/gedraaid" target="_blank" rel="noopener" title="What Radio 2 has played">On air<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8 8 2M3.5 2H8v4.5"/></svg></a></em>`); }
   }
   setInterval(() => { if (T) onAir(); }, 15000);
+  // Listen: on Android the app NPO Luister (npo.nl says it may open its links), or Radio 2's own live page if it isn't there. Elsewhere that page.
+  if (/Android/.test(navigator.userAgent)) {
+    const a = $("#tune");
+    a.href = `intent://npo.nl/luister#Intent;scheme=https;package=nl.omroep.npo.luister;S.browser_fallback_url=${encodeURIComponent(a.href)};end`;
+    a.removeAttribute("target");
+  }
+  // From a notification (sw.js): to the song that's on.
+  async function live() {
+    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+    if (!airing()) return;
+    if (here() !== "t2k") await slide("t2k");
+    if (here() === "t2k") $("#live").click();
+  }
+  navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "live" && T) live(); });
   setInterval(listen, 20000); setTimeout(listen, 1500);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { onAir(); listen(); } });
   $("#live").addEventListener("click", () => {
@@ -634,7 +662,7 @@
   function labelled(yi) {                                       // label -> its songs in this edition, by position
     if (counted?.T !== T || counted.yi !== yi) {
       const by = new Map(Object.keys(LABEL).map((k) => [k, []]));
-      for (const id of T.byYear[yi]) if (id >= 0) for (const k of Engine.t2k.labels(T.songs[id], yi, T)) by.get(k)?.push(T.songs[id]);
+      for (const id of T.byYear[yi]) if (id >= 0) { const s = T.songs[id]; for (const k of Engine.t2k.labels(s, yi, T)) by.get(k)?.push(s); if (kind === "t2k" && likes.has(likeKey(s))) by.get("liked").push(s); }
       counted = { T, yi, by };
     }
     return counted.by;
@@ -828,6 +856,14 @@
     tipTimer = setTimeout(() => ($("#tip").hidden = true), /<a /.test(text) ? 8000 : 3500);
   }
   $("#songs").addEventListener("click", (e) => {
+    const like = e.target.closest("[data-like]");
+    if (like) {
+      const k = likeKey(T.songs[like.closest(".song").dataset.id]), on = !likes.has(k);
+      on ? likes.add(k) : likes.delete(k);
+      try { localStorage.setItem(LIKES, JSON.stringify([...likes])); } catch {}
+      like.setAttribute("aria-pressed", on); counted = null;
+      return drawSort();                                        // (with only the hearts on screen it stays until you leave: you may have meant another)
+    }
     const b = e.target.closest("[data-label]");
     if (!b) return;
     const [name] = LABEL[b.dataset.label], li = b.closest(".song"), top = li.getBoundingClientRect().top;
@@ -1086,6 +1122,8 @@
     const v = asked();
     readAddress();
     if (v) { keep(); look(v); } else { document.body.classList.remove("view"); thumb.style.transition = "none"; mark(); draw(); }      // a list is drawn when you go there
+    T2kRing.start({ pi: radio, votes: ringing, over: () => { const hs = hoursOf(Engine.t2k.data().years.at(-1)); return !radio || !hs || clockNow() > hs[0].t + 36e5; } });
+    if (location.hash === "#live") live();
     T2kLink.start({ kind: () => kind, year: () => year, lists, replace, open: visit, say });
     // The first time (no list on this device): the password. Then straight to Wrapped, or the Top 2000 if that's where it opens.
     if (!list) own.then((l) => (l ? replace(l, true) : !T2kLink.known() && T2kLink.gate(async (x) => {

@@ -24,6 +24,7 @@ JOBS = {
     "editions": ("editions", {}, "phone", {}),
     "tabs": ("tabs", {}, "phone", {}),
     "gate": ("gate", {}, "phone", {"host": "127.0.0.1"}),
+    "ring": ("ring", {}, "phone", {}),
     "together": ("together", {}, "phone", {"host": "127.0.0.1"}),
     "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),

@@ -71,6 +71,8 @@
   <div class="np glass" id="np" hidden><button type="button" class="hold" id="npHold"></button><button type="button" class="to" id="npGo"></button></div>
   <button type="button" class="top glass" id="top" aria-label="Back to the top" title="Back to the top" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+  <a class="top glass" id="tune" href="https://www.nporadio2.nl/live" target="_blank" rel="noopener" aria-label="Listen to Radio 2" title="Listen to Radio 2" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14.5V13a8 8 0 0 1 16 0v1.5M4 14.5a2 2 0 0 1 2-2h1.5v7H6a2 2 0 0 1-2-2zM20 14.5a2 2 0 0 0-2-2h-1.5v7H18a2 2 0 0 0 2-2z"/></svg></a>
   <button type="button" class="live" id="live" title="To the song that's on air now" hidden><i></i>Live</button>
   </div>
   <!-- The years to choose from, for both buttons. Outside the bar: glass inside glass can't see the page. -->
@@ -119,6 +121,13 @@
       <label class="switch"><span>In Wrapped and Stats<small>Everybody together</small></span><input type="checkbox" role="switch" data-use="tale"></label>
       <label class="switch"><span>In the friends' list<small>One list of everybody's votes</small></span><input type="checkbox" role="switch" data-use="own"></label>
       </section>
+      <section id="ringing" hidden>
+      <h3>Notifications</h3>
+      <label class="switch" for="ring"><span>Your vote is coming up<small id="ringText"></small></span>
+        <span class="mins"><input type="number" id="ringMin" min="1" max="60" step="1" value="10" inputmode="numeric" aria-label="Minutes before the song"><small>min before</small></span>
+        <input type="checkbox" role="switch" id="ring"></label>
+      <p class="msg" id="ringMsg" role="status"></p>
+      </section>
       <section>
       <h3>Look</h3>
       <label class="switch"><span>Broadcast hours<small>The Top 2000 hour by hour, as it's on air</small></span><input type="checkbox" role="switch" id="hours"></label>
@@ -147,6 +156,7 @@
   <script src="js/t2kcrew.js?v=28"></script>
   <script src="js/t2krad.js?v=28"></script>
   <script src="js/t2kyou.js?v=28"></script>
+  <script src="js/t2kring.js?v=28"></script>
   <script src="js/t2klist.js?v=28"></script>
 </body>
 </html>

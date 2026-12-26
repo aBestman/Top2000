@@ -4,7 +4,7 @@
 const VERSION = "top2000-v28";
 const FILES = [
   "./", "index.html", "glass.css",
-  "js/lists.js", "js/t2klink.js", "js/t2kembed.js", "js/t2kworld.js", "js/t2kdev.js", "js/t2kapp.js", "js/t2khall.js", "js/t2kcrew.js", "js/t2krad.js", "js/t2kyou.js", "js/t2klist.js",
+  "js/lists.js", "js/t2klink.js", "js/t2kembed.js", "js/t2kworld.js", "js/t2kdev.js", "js/t2kapp.js", "js/t2khall.js", "js/t2kcrew.js", "js/t2krad.js", "js/t2kyou.js", "js/t2kring.js", "js/t2klist.js",
   "data/top2000.json", "data/top2000_artists.json", "data/world.json",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",
 ];
@@ -33,4 +33,30 @@ self.addEventListener("fetch", (e) => {
       })
       .catch(async () => (await (await caches.open(VERSION)).match(e.request, { ignoreSearch: true })) || Response.error())
   );
+});
+
+// A song you voted for is coming up (js/t2kring.js). The message is empty; the Pi says what it's about. PI: the same address as RADIO in js/t2klist.js.
+const PI = "https://bestberry.tail5e88bb.ts.net:8443/";
+self.addEventListener("push", (e) => {
+  e.waitUntil((async () => {
+    let got = {};
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      got = await (await fetch(PI + "due", { method: "POST", body: JSON.stringify({ endpoint: sub.endpoint }), cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout?.(15000) })).json();
+    } catch {}
+    const show = (title, body, tag) => self.registration.showNotification(title, { body, tag, icon: "icon-192.png", data: "live" });
+    const songs = got.songs || [];
+    for (const s of songs) await show(s.title, `${s.artist}, your vote at number ${s.place}. ${s.minutes > 1 ? `On Radio 2 in about ${s.minutes} minutes` : "On Radio 2 now"}`, `song-${s.place}`);
+    if (got.hello) await show("Notifications are on", "You'll hear it when a song you voted for is coming up on Radio 2.", "hello");
+    else if (!songs.length) await show("A song you voted for is coming up", "Turn on Radio 2!", "song");      // a browser wants something on screen for every message
+  })());
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).find((c) => c.url.startsWith(self.registration.scope));
+    if (!open) return self.clients.openWindow("./?list=t2k#live");
+    await open.focus();
+    open.postMessage("live");
+  })());
 });

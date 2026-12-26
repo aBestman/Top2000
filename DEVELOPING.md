@@ -79,7 +79,7 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   the order in it and `seconds` in data/top2000.json (per edition: the length of #1, #2, …; written by `song_lengths.py <year>` of the yearly tools; without it every song counts the same).
   With a Raspberry Pi (or another computer that's always on) it's the real song: `pi/radio2.py` reads Radio 2's public home page when somebody asks
   (at most every 20 seconds, only 25-31 December) and passes on title, artist and start. `RADIO` in js/t2klist.js is its address (empty: only the
-  estimate); no answer for 90 seconds and it's the estimate again. Installing: pi/radio2.service and pi/README.md.
+  estimate; sw.js has the same one); no answer for 90 seconds and it's the estimate again. Installing: pi/radio2.service and pi/README.md.
 - **Live button** (index.html) goes to that song and only shows during the broadcast. On localhost it's pretended to be 28 Dec 14:30;
   `?now=2026-12-30T08:15` = another moment, `?now=real` = the real time. Anywhere else it's always the real time.
 - **Two lists** (index.html): tabs at the bottom or swiping; `?list=own` is your own list, made by `Engine.t2k.own()` in
@@ -87,6 +87,12 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   opens the encrypted lists (js/t2klink.js).
   With none remembered it reads `data/own-test.json`, only on localhost: `{ name, people: [names], him: { name: "hem", "haar" or "hen" } (may be left out), lists: [{ who, year, tracks: [[artist, title], ...] }] }`, with the
   names of voters in it. **Never commit that file** (the repo is public; it's in .gitignore). Without it there are no tabs.
+- **Listen** (`#tune`, next to Live, only during the broadcast): on Android an `intent:` link to the app NPO Luister with Radio 2's live page to fall back on. No public address opens the app
+  on Radio 2 or starts it: npo.nl's own files only name podcasts and events.
+- **Hearts** (the Top 2000): `t2k-likes`, by artist and title, on the device only. `liked` is in `LABEL`, so the badges' filter and the address know it.
+- **Notifications** (Settings; js/t2kring.js, the end of sw.js, `Plan` and below in pi/radio2.py; `t2k-ring` = `{ on, minutes, sent }`): Web Push. The Pi makes its own key, gets the push address of a phone
+  with the places of the votes and the minutes (no names), and works out from the song on air, the order and the lengths when each is on. The message is empty; sw.js asks the Pi (`/due`) what
+  it's about, so the push service doesn't see it. Compared with 25 December 2026: 90% within 2 minutes of the time asked for. Only shown until the broadcast is over. Test: `py -I tools/test.py ring`.
 - **Combine your lists** (Settings, with two or more lists on the device; `t2k-together` = `{ top, tale, own }`, all off by default): `build()` in js/t2klink.js.
   The list of the friends' tab then has `top` (who voted, in the Top 2000: `crowd()` in js/t2klist.js) and `tale` (Wrapped and Stats). `merge()` goes by name:
   names are unique in the tools, so the same name is the same person, and a round (person and year) that's in two lists counts once.

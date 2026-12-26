@@ -132,6 +132,14 @@ button, select { font: inherit; color: inherit; }
 .chg.same::after { content: ""; width: 11px; height: 2px; margin-top: 10px; background: var(--soft); }
 .chg.word { justify-content: center; padding: 4px 10px; border-radius: 99px; background: var(--white); color: var(--black); font: 700 13px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 
+/* the Top 2000: under the change a heart, quiet until you like the song; then it's a label like the others */
+.side { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 5px; }
+.heart { position: relative; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; margin: auto 0 -9px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; color: rgba(255, 255, 255, .5); cursor: pointer; }
+.heart::after { content: ""; position: absolute; inset: -4px -10px -8px -8px; }      /* easier to hit with a thumb */
+.heart svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.heart[aria-pressed="true"] { border-color: var(--edge); background: linear-gradient(rgba(255, 255, 255, .13), rgba(255, 255, 255, .05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); color: var(--white); } .heart[aria-pressed="true"] svg { fill: currentColor; animation: like .28s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes like { from { scale: .6; } }
+
 /* labels: little glass buttons with only an icon; .named on the list (tap a label) adds the names */
 .labels { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 30px; min-width: 30px; padding: 0 7px; justify-content: center; border-radius: 15px; border: 1px solid var(--edge); cursor: pointer;
@@ -265,7 +273,7 @@ button, select { font: inherit; color: inherit; }
 .live i { width: 9px; height: 9px; border-radius: 50%; background: var(--white); animation: live 1.6s ease-in-out infinite; }
 .live:active { background: #b01015; }
 @keyframes live { 50% { opacity: .3; } }
-.top { width: 52px; height: 52px; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.top { width: 52px; height: 52px; padding: 0; color: var(--white); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 .top svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .top:active { background: rgba(255, 255, 255, .3); }
 .part { max-width: 720px; margin: 26px 6px 12px; font-size: 18px; }
@@ -510,9 +518,10 @@ body:not(.dev) :is(.nr, .waits, .tempo, .reset, .trying, .loud .switch) { displa
 /* each part is a clear pane in the glass, like the songs */
 .sheet section { padding: 16px 14px; border: 1px solid var(--edge); border-radius: 24px; background: rgba(8, 8, 10, .42); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); } .sheet section + section { margin-top: 8px; }
 .switch { justify-content: space-between; margin: 4px 0 14px; cursor: pointer; } .switch small { display: block; color: var(--soft); font-size: 14px; }
-:is(.sheet, .leaf) .switch input { appearance: none; flex: none; position: relative; width: 58px; height: 34px; margin: 0; border: 1px solid rgba(255, 255, 255, .34); border-radius: 17px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); cursor: pointer; transition: background .18s; }
-:is(.sheet, .leaf) .switch input::before { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--white); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); transition: translate .2s cubic-bezier(.2, .7, .3, 1); }
+:is(.sheet, .leaf) .switch input[role="switch"] { appearance: none; flex: none; position: relative; width: 58px; height: 34px; margin: 0; border: 1px solid rgba(255, 255, 255, .34); border-radius: 17px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); cursor: pointer; transition: background .18s; }
+:is(.sheet, .leaf) .switch input[role="switch"]::before { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--white); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); transition: translate .2s cubic-bezier(.2, .7, .3, 1); }
 :is(.sheet, .leaf) .switch input:checked { background: var(--red); } :is(.sheet, .leaf) .switch input:checked::before { translate: 24px 0; }
+.mins { flex: none; margin-left: auto; text-align: center; } .mins input { width: 58px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, .34); border-radius: 14px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); color: var(--white); font: 700 18px/1 var(--num); text-align: center; appearance: textfield; } .mins input::-webkit-inner-spin-button { display: none; } .switch .mins small { font-size: 12px; margin-top: 3px; } .switch input:disabled { opacity: .4; cursor: default; }
 .sheet ul { margin: 0 0 10px; padding: 0; list-style: none; } .sheet li { min-width: 0; } .sheet ul li { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; } .sheet .none { color: var(--soft); }
 .sheet ol { margin: 10px 0 14px; padding-left: 20px; color: var(--soft); font-size: 15px; } .sheet ol li + li { margin-top: 6px; } .sheet a { color: var(--white); } .sheet code { color: var(--white); overflow-wrap: anywhere; user-select: all; }
 .pickl { flex: 1; min-width: 0; min-height: 48px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 24px; background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; font-weight: 600; cursor: pointer; }

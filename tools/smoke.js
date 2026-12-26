@@ -110,7 +110,11 @@ const JOBS = {
     ok("broadcast hours are there", $(".hour > h2 b"));
     { const can = (e) => getComputedStyle(e).userSelect; ok("words on the page can't be selected, what you type can", can($(".song")) === "none" && can($("#title")) === "none" && can($("#q")) === "text"); }
     click("#gear"); ok("settings open", $("#settings").open); click("#hours"); await wait(80); ok("hours off: plain groups", !$(".hour") && rows().length === 2000); click("#hours"); await wait(80); ok("hours on again", $(".hour")); click("#closeSet");
+    { const h = (i) => $$(".heart")[i], id = (i) => rows()[i].dataset.id, two = [id(3), id(7)]; ok("no song is liked yet", !$('.heart[aria-pressed="true"]'));
+      click(h(3)); click(h(7)); click(h(9)); click(h(9)); ok("a heart marks the song, and off again", $$('.heart[aria-pressed="true"]').length === 2 && !$(".song.on")); click("#sort"); same("the filter knows how many", $('[data-has="liked"] small').textContent, "2");
+      click('[data-has="liked"]'); await wait(60); same("only the liked ones", rows().map((r) => r.dataset.id), two); same("in the address", q("label"), "liked"); same("kept on this device", JSON.parse(localStorage["t2k-likes"]).length, 2); click('[data-has="liked"]'); click("#sort"); await wait(60); }
     // live (on localhost it's always the 28th of December)
+    { const u = $("#tune").getAttribute("href"); ok("and one to listen", !$("#tune").hidden && (/Android/.test(navigator.userAgent) ? u.startsWith("intent://npo.nl/luister#Intent;") && u.includes("fallback_url=https%3A%2F%2Fwww.nporadio2.nl%2Flive;") : u === "https://www.nporadio2.nl/live"), u); }
     ok("the live button", !$("#live").hidden); click("#live"); await wait(150); const h = $(".hour > h2.now");
     { const li = $(".song.airs")?.getBoundingClientRect(), top = h?.getBoundingClientRect().top, bar = $("#bar").getBoundingClientRect().bottom;      // the heading: at the bar, or right above the song when that's the first of its hour
       ok("brings you to the song on air, in the middle", li && Math.abs((li.top + li.bottom) / 2 - innerHeight / 2) < 60, () => JSON.stringify(li)); ok("under the heading of its hour", li && top > bar - 5 && top < li.top, () => `${top}, the bar ends at ${bar}`); }
@@ -456,6 +460,26 @@ const JOBS = {
     click($$(".cover [data-me]")[2]); await wait(50); ok("another name: the songs before are gone", now().kept <= 2, JSON.stringify(now()));
     await tab("t2k"); await wait(600); ok("out of Wrapped: nothing left", !now().playing && !now().kept && !now().kind, JSON.stringify(now()));
     ok("nothing of Apple on the device", !Object.values(localStorage).join().includes("mzaf"));
+  },
+
+  // ---------------------------------------------------------------- notifications (js/t2kring.js), with a made-up Pi and push service
+  async ring() {
+    await ready(); const told = [], old = window.fetch; let sub = null, may = "granted", key = "BAEC";
+    window.fetch = async (u, o) => { const m = /ts\.net:8443\/(\w*)$/.exec(String(u)); if (!m || !m[1]) return old(u, o); const x = o.body && JSON.parse(o.body); told.push([m[1], x]); return new Response(JSON.stringify(m[1] === "key" ? (key ? { key } : {}) : { ok: true })); };
+    const made = () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/made-up", options: { applicationServerKey: Uint8Array.of(4, 1, 2).buffer }, unsubscribe: async () => { sub = null; return true; } });
+    Object.defineProperty(navigator.serviceWorker, "ready", { configurable: true, value: Promise.resolve({ pushManager: { getSubscription: async () => sub, subscribe: async (x) => { ok("the key of the Pi", x.userVisibleOnly && String(x.applicationServerKey) === "4,1,2"); return (sub = made()); } } }) });
+    window.Notification = class { static get permission() { return may; } static async requestPermission() { return may; } };
+    const box = $("#ring"), min = $("#ringMin"), turn = async () => { box.click(); await wait(150); }, minutes = async (v) => { min.value = v; min.dispatchEvent(new Event("change", { bubbles: true })); await wait(100); };
+    localStorage.removeItem("t2k-me"); click("#gear"); ok("without a name: first pick one", !$("#ringing").hidden && box.disabled && /name/.test($("#ringText").textContent)); click("#closeSet");
+    await tab("you"); click('[data-me="Appel"]'); await wait(60); click("#gear"); ok("with a name: how many are still to come", !box.disabled && /^\d+ votes of Appel/.test($("#ringText").textContent), $("#ringText").textContent); same("ten minutes, unless you say so", min.value, "10");
+    may = "denied"; await turn(); ok("blocked: it says so and stays off", !box.checked && /blocks/.test($("#ringMsg").textContent)); may = "granted"; key = ""; await turn(); ok("a Pi that can't: stays off", !box.checked && /right now/.test($("#ringMsg").textContent)); key = "BAEC";
+    await minutes("25"); told.length = 0; await turn(); const on = told.find((x) => x[0] === "on")?.[1]; ok("on", box.checked && !$("#ringMsg").textContent);
+    ok("the Pi gets places and minutes, no name", on && on.minutes === 25 && on.hello && on.songs.length > 3 && on.songs.every((p) => p >= 1 && p <= 2000) && !JSON.stringify(on).includes("Appel"), JSON.stringify(on));
+    { const all = T(), i = all.years.length - 1; ok("places of songs in this edition", on.songs.every((p) => all.songs[all.byYear[i][p - 1]].p[i] === p)); }
+    told.length = 0; await minutes("5"); same("other minutes: it hears that", told.map((x) => [x[0], x[1].minutes]), [["on", 5]]); await minutes("500"); same("an hour at most", min.value, "60"); await minutes(""); same("nothing filled in: ten", min.value, "10"); click("#closeSet");
+    told.length = 0; click('[data-me="Framboos"]'); await wait(100); same("another name: other songs", told.map((x) => x[0]), ["on"]); await T2kRing.sync(); same("nothing new: nothing sent", told.length, 1);
+    click("#gear"); told.length = 0; await turn(); ok("off: the Pi forgets the phone, and so does the browser", !box.checked && told[0]?.[0] === "off" && !sub && !JSON.parse(localStorage["t2k-ring"]).on); click("#closeSet");
+    const text = await (await old("sw.js")).text(), page = await (await old("js/t2klist.js")).text(); same("sw.js and the page know the same Pi", /const PI = "(.*?)"/.exec(text)[1], /const RADIO = "(.*?)"/.exec(page)[1]);
   },
 
   // ---------------------------------------------------------------- two lists on one device, together or apart (Settings)

@@ -1,6 +1,6 @@
 # The song on air, from a Raspberry Pi
 
-`radio2.py` tells the Top 2000 page which song is on NPO Radio 2. Made for Raspberry Pi OS with Pi-hole on it, which it leaves alone.
+`radio2.py` tells the Top 2000 page which song is on NPO Radio 2, and sends notifications for songs that are coming up. Made for Raspberry Pi OS with Pi-hole on it, which it leaves alone.
 Give the Pi a neutral name (`radio`): it's in the public address, with the name of your Tailscale network.
 
 1. The script, as a service:
@@ -9,6 +9,8 @@ Give the Pi a neutral name (`radio`): it's in the public address, with the name 
        sudo curl -fsSo /etc/systemd/system/radio2.service https://abestman.github.io/Top2000/pi/radio2.service
        sudo systemctl enable --now radio2
        curl -s http://127.0.0.1:8770
+
+   A newer version: the same two `curl` lines, then `sudo systemctl daemon-reload` and `sudo systemctl restart radio2`.
 
 2. Tailscale, without touching the DNS of the Pi (Pi-hole needs its own):
 

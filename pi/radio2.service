@@ -15,7 +15,10 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
-MemoryMax=80M
+MemoryMax=200M
+# What it keeps: /var/lib/radio2 (its key, and which phones want notifications)
+StateDirectory=radio2
+StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target

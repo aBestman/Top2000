@@ -1120,7 +1120,7 @@ window.T2kYou = (() => {
   const WAYS = { rad: "Rad", plaat: "Plaat", biljet: "Stembiljet", knoppen: "Knoppen" };
   let yearly = false, yearAt = null;                             // the year on a wheel of its own, beside the names (only with the way "rad"); where that one is
   let landing = "rad", asked = "", reelAt = null, disk = null;               // asked: for whom the year is on the screen already; reelAt: where the reel is, counted in names; disk: where the record is drawn, and its speed
-  function choose(name) { localStorage.setItem(ME, name); wrapped = null; draw(); }
+  function choose(name) { localStorage.setItem(ME, name); wrapped = null; draw(); T2kRing.sync(); }
   const PULL = 110;                                             // the record: px you drag from one name to the next
   function asks(who) {
     const all = voters(hooks.lists().own), on = (p) => p.name === who?.name, b = (p, more = "") => `<button type="button" data-me="${esc(p.name)}" aria-pressed="${on(p)}"${more}><span>${esc(p.name)}</span></button>`, begin = who ? "" : `<li class="none"><b>Draai...</b></li>`;
