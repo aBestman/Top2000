@@ -25,6 +25,7 @@ JOBS = {
     "tabs": ("tabs", {}, "phone", {}),
     "gate": ("gate", {}, "phone", {"host": "127.0.0.1"}),
     "ring": ("ring", {}, "phone", {}),
+    "radio": ("radio", {}, "phone", {"also": "&radio=https://pi.test/&now=2026-12-28T14:30"}),
     "together": ("together", {}, "phone", {"host": "127.0.0.1"}),
     "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),
@@ -178,6 +179,8 @@ class Browser:
         if url.startswith("https://audio-ssl.itunes.apple.com/"):      # a clip: two seconds of nothing
             return self.send("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=200, body=base64.b64encode(QUIET).decode(),
                              responseHeaders=[{"name": "Content-Type", "value": "audio/wav"}, {"name": "Access-Control-Allow-Origin", "value": "*"}])
+        if url == "https://pi.test/fm/link":          # a made-up Raspberry Pi (pi/radio2.py)
+            return self.send("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=200, body=base64.b64encode(b'{"sk": "made-up-sk", "name": "Appel"}').decode(), responseHeaders=[{"name": "Access-Control-Allow-Origin", "value": "*"}])
         self.outside.append(p["request"]["method"] + " " + url.split("?")[0])
         self.send("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=204, responseHeaders=[{"name": "Access-Control-Allow-Origin", "value": "*"}, {"name": "Access-Control-Allow-Headers", "value": "*"}, {"name": "Access-Control-Allow-Methods", "value": "*"}])
     def send(self, method, wait=None, **params):
@@ -225,7 +228,7 @@ def run(name, port, a, stop=None):
         b.cmd("Page.addScriptToEvaluateOnNewDocument", source=before(o))
         if o.get("slow"): b.cmd("Emulation.setCPUThrottlingRate", rate=o["slow"])
         base = f"http://{o.get('host', 'localhost')}:{port}/"
-        b.cmd("Page.navigate", url=base + f"?list=t2k&dev={o.get('dev', 1)}")
+        b.cmd("Page.navigate", url=base + f"?list=t2k&dev={o.get('dev', 1)}{o.get('also', '')}")
         for _ in range(200):
             try:
                 if b.js("document.readyState==='complete' && Boolean(window.T2kYou) && location.href!=='about:blank'"): break

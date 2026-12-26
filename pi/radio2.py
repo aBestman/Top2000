@@ -6,8 +6,9 @@
 # It only reads Radio 2 when somebody asks or a song that somebody waits for is near, at most once every 20 seconds, and only during the Top 2000.
 # At END it stops by itself, and throws away what it kept (radio2.service then takes it off the internet too). For another year: change END.
 # Kept, in the folder of the service: per phone that asked for it the address for its notifications, places in the Top 2000 and minutes. No
-# names. Nothing about who asks is written down. Needs only Python 3.7 or newer, and openssl for the notifications.
-import base64, gzip, hashlib, json, os, re, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.request
+# names. Nothing about who asks is written down. It also signs scrobbles for Last.fm (LASTFM_KEY and LASTFM_SECRET, from /etc/radio2.env) and
+# passes them on; whose they are is only on the phone. Needs only Python 3.7 or newer, and openssl for the notifications.
+import base64, gzip, hashlib, json, os, re, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -59,6 +60,7 @@ class Plan:
     def __init__(self, data, year):
         i, air, long = data["years"].index(year), data["hours"][str(year)], (data.get("seconds") or {}).get(str(year)) or []
         self.year, self.at = year, {s[3][i]: (s[1], s[0]) for s in data["songs"] if len(s[3]) > i and s[3][i]}
+        self.known = {}
         self.long = lambda p: (long[p - 1] if p <= len(long) else 0) or 235
         last, first = datetime.strptime(air["last"], "%Y-%m-%dT%H").replace(tzinfo=DUTCH).timestamp(), air["from"]
         self.hours = [(last - n * 3600, lo, (first[n + 1] if n + 1 < len(first) else len(self.at) + 1) - 1) for n, lo in enumerate(first)]      # start, lowest and highest place
@@ -70,9 +72,11 @@ class Plan:
         return (90, 3600) if datetime.fromtimestamp(start, DUTCH).hour < 6 else (360, 3330)
 
     def usual(self, p):                             # when it starts, from the list alone
-        start, lo, hi = self.hour(p)
-        a, b = self.span(start)
-        return start + a + (b - a) * sum(map(self.long, range(p + 1, hi + 1))) / sum(map(self.long, range(lo, hi + 1)))
+        if p not in self.known:
+            start, lo, hi = self.hour(p)
+            a, b = self.span(start)
+            self.known[p] = start + a + (b - a) * sum(map(self.long, range(p + 1, hi + 1))) / sum(map(self.long, range(lo, hi + 1)))
+        return self.known[p]
 
     def due(self, p, now, on=None):                 # when it starts, knowing what's on: (place, when that started). None: it's been
         h, usual = self.hour(p), self.usual(p)
@@ -237,6 +241,39 @@ def near(now):
                 if me: me["done"], me["wait"] = [p for p in me["done"] if p not in places], [w for w in me["wait"] if w.get("p") not in places]
 
 
+# ---------------------------------------------------------------- Last.fm: every message needs the secret, and that can't be in a public page
+FM, FM_KEY, FM_SECRET = "https://ws.audioscrobbler.com/2.0/", os.environ.get("LASTFM_KEY", ""), os.environ.get("LASTFM_SECRET", "")
+
+
+def lastfm(method, **x):                            # what it answers; error 0: not reached
+    x = {**x, "method": method, "api_key": FM_KEY}
+    x["api_sig"] = hashlib.md5(("".join(k + x[k] for k in sorted(x)) + FM_SECRET).encode()).hexdigest()
+    ask = urllib.request.Request(FM, data=urllib.parse.urlencode({**x, "format": "json"}).encode(), headers={"User-Agent": "top2000-live/1.0"})
+    try:
+        try: r = urllib.request.urlopen(ask, timeout=10)
+        except urllib.error.HTTPError as e: r = e   # with the reason in it
+        with r: got = json.loads(r.read(100000))
+        return got if isinstance(got, dict) else {"error": 0}
+    except (OSError, ValueError) as e:
+        print("Last.fm:", type(e).__name__, flush=True)
+        return {"error": 0}
+
+
+def fm(what, x):                                    # link { token }, now { sk, artist, track, long }, scrobble { the same, at }
+    text = lambda k, most=300: x[k] if isinstance(x.get(k), str) and 0 < len(x[k]) <= most else None
+    if not (FM_KEY and FM_SECRET): return {"ok": False, "again": False}
+    if what == "link":
+        s = lastfm("auth.getSession", token=text("token", 100)).get("session") if text("token", 100) else None
+        return {"sk": s["key"], "name": s["name"]} if s else {"ok": False}
+    sk, artist, track, long, at = text("sk", 100), text("artist"), text("track"), x.get("long"), x.get("at")
+    if what not in ("now", "scrobble") or not (sk and artist and track and type(long) is int and 0 < long < 7200) or (what == "scrobble" and not (type(at) is int and 0 <= time.time() + 60 - at < 13 * 86400)): return {"ok": False, "again": False}
+    song = {"sk": sk, "artist": artist, "track": track, "duration": str(long)}
+    r = lastfm("track.updateNowPlaying", **song) if what == "now" else lastfm("track.scrobble", timestamp=str(at), chosenByUser="0", **song)
+    if "error" not in r: return {"ok": True}
+    if r["error"]: print("Last.fm says", r["error"], flush=True)
+    return {"ok": False, "gone": r["error"] == 9, "again": r["error"] in (0, 8, 11, 16, 29)}      # 9: access taken back; the others: later
+
+
 # ---------------------------------------------------------------- the answers
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
@@ -252,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        self.say(answer() if path == "/" else {"key": public} if path == "/key" and public and plan else {})
+        self.say(answer() if path == "/" else {"key": public} if path == "/key" and public and plan else {"key": FM_KEY} if path == "/fm" and FM_KEY and FM_SECRET else {})
 
     def do_POST(self):
         path, n = self.path.split("?")[0], self.headers.get("Content-Length") or ""
@@ -266,7 +303,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/off":
             forget(id_of(str(x.get("endpoint"))))
             return self.say({"ok": True})
-        self.say(due(x) if path == "/due" else {})
+        self.say(due(x) if path == "/due" else fm(path[4:], x) if path.startswith("/fm/") else {})
 
     def log_message(self, *a): pass                 # who asks isn't written down
 

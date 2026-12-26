@@ -65,10 +65,10 @@ window.T2kRing = (() => {
     $("#ring").addEventListener("change", async (e) => {
       const box = e.target, msg = $("#ringMsg"), want = box.checked;
       if (busy) return (box.checked = !want);
-      busy = true; msg.textContent = want ? "One moment…" : "";
+      busy = true; msg.textContent = want ? "One moment…" : ""; msg.classList.add("calm");
       const wrong = want ? await on() : await off();
       busy = null; box.checked = want && !wrong;
-      msg.textContent = wrong || "";
+      msg.textContent = wrong || ""; msg.classList.remove("calm");
       draw();
     });
     $("#ringMin").addEventListener("change", (e) => { keep({ minutes: Number(e.target.value) || 10 }); e.target.value = minutes(); sync(); });

@@ -276,6 +276,8 @@ button, select { font: inherit; color: inherit; }
 .top { width: 52px; height: 52px; padding: 0; color: var(--white); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 .top svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .top:active { background: rgba(255, 255, 255, .3); }
+#tune .halt, #tune[aria-pressed="true"] .ears { display: none; } #tune[aria-pressed="true"] .halt { display: block; fill: currentColor; }
+#tune[aria-pressed="true"] { background: var(--white); color: var(--black); } #tune.wait svg { animation: live 1s ease-in-out infinite; }
 .part { max-width: 720px; margin: 26px 6px 12px; font-size: 18px; }
 .song.out .pos { color: #96969d; } .song.out h2 { color: var(--soft); }
 .chg.gone { background: #55555c; color: var(--white); }
@@ -521,7 +523,7 @@ body:not(.dev) :is(.nr, .waits, .tempo, .reset, .trying, .loud .switch) { displa
 :is(.sheet, .leaf) .switch input[role="switch"] { appearance: none; flex: none; position: relative; width: 58px; height: 34px; margin: 0; border: 1px solid rgba(255, 255, 255, .34); border-radius: 17px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); cursor: pointer; transition: background .18s; }
 :is(.sheet, .leaf) .switch input[role="switch"]::before { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--white); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); transition: translate .2s cubic-bezier(.2, .7, .3, 1); }
 :is(.sheet, .leaf) .switch input:checked { background: var(--red); } :is(.sheet, .leaf) .switch input:checked::before { translate: 24px 0; }
-.mins { flex: none; margin-left: auto; text-align: center; } .mins input { width: 58px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, .34); border-radius: 14px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); color: var(--white); font: 700 18px/1 var(--num); text-align: center; appearance: textfield; } .mins input::-webkit-inner-spin-button { display: none; } .switch .mins small { font-size: 12px; margin-top: 3px; } .switch input:disabled { opacity: .4; cursor: default; }
+.mins { flex: none; margin-left: auto; text-align: center; } .sheet .mins input { width: 58px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, .34); border-radius: 14px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); color: var(--white); font: 700 18px/1 var(--num); text-align: center; appearance: textfield; } .mins input::-webkit-inner-spin-button { display: none; } .switch .mins small { font-size: 12px; margin-top: 3px; } .switch input:disabled { opacity: .4; cursor: default; }
 .sheet ul { margin: 0 0 10px; padding: 0; list-style: none; } .sheet li { min-width: 0; } .sheet ul li { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; } .sheet .none { color: var(--soft); }
 .sheet ol { margin: 10px 0 14px; padding-left: 20px; color: var(--soft); font-size: 15px; } .sheet ol li + li { margin-top: 6px; } .sheet a { color: var(--white); } .sheet code { color: var(--white); overflow-wrap: anywhere; user-select: all; }
 .pickl { flex: 1; min-width: 0; min-height: 48px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 24px; background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; font-weight: 600; cursor: pointer; }
@@ -533,7 +535,7 @@ body:not(.dev) :is(.nr, .waits, .tempo, .reset, .trying, .loud .switch) { displa
 .sheet label { flex: 0 0 100%; display: flex; align-items: center; gap: 9px; min-height: 36px; font-size: 15px; } .sheet label input { width: 19px; height: 19px; accent-color: var(--red); }
 #spText { margin-bottom: 12px; } .sheet details { margin-top: 10px; } .sheet summary { display: flex; align-items: center; min-height: 44px; color: var(--soft); font-size: 15px; cursor: pointer; list-style: none; } .sheet summary::-webkit-details-marker { display: none; }
 .sheet summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } details[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
-.msg:empty { display: none; } .msg { margin-top: 10px; font-size: 15px; color: var(--down); }
+.msg:empty { display: none; } .msg { margin-top: 10px; font-size: 15px; color: var(--down); } .msg.calm { color: var(--soft); }
 
 .tip { position: fixed; z-index: 6; left: 50%; bottom: calc(86px + var(--foot, 0px) + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 32px)); padding: 13px 20px; border-radius: 24px; font-size: 15px; }
 .tip b { display: block; }

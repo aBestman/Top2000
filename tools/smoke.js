@@ -114,7 +114,7 @@ const JOBS = {
       click(h(3)); click(h(7)); click(h(9)); click(h(9)); ok("a heart marks the song, and off again", $$('.heart[aria-pressed="true"]').length === 2 && !$(".song.on")); click("#sort"); same("the filter knows how many", $('[data-has="liked"] small').textContent, "2");
       click('[data-has="liked"]'); await wait(60); same("only the liked ones", rows().map((r) => r.dataset.id), two); same("in the address", q("label"), "liked"); same("kept on this device", JSON.parse(localStorage["t2k-likes"]).length, 2); click('[data-has="liked"]'); click("#sort"); await wait(60); }
     // live (on localhost it's always the 28th of December)
-    { const u = $("#tune").getAttribute("href"); ok("and one to listen", !$("#tune").hidden && (/Android/.test(navigator.userAgent) ? u.startsWith("intent://npo.nl/luister#Intent;") && u.includes("fallback_url=https%3A%2F%2Fwww.nporadio2.nl%2Flive;") : u === "https://www.nporadio2.nl/live"), u); }
+    ok("and one to listen", !$("#tune").hidden && $("#tune").getAttribute("aria-pressed") === "false");
     ok("the live button", !$("#live").hidden); click("#live"); await wait(150); const h = $(".hour > h2.now");
     { const li = $(".song.airs")?.getBoundingClientRect(), top = h?.getBoundingClientRect().top, bar = $("#bar").getBoundingClientRect().bottom;      // the heading: at the bar, or right above the song when that's the first of its hour
       ok("brings you to the song on air, in the middle", li && Math.abs((li.top + li.bottom) / 2 - innerHeight / 2) < 60, () => JSON.stringify(li)); ok("under the heading of its hour", li && top > bar - 5 && top < li.top, () => `${top}, the bar ends at ${bar}`); }
@@ -471,7 +471,7 @@ const JOBS = {
     window.Notification = class { static get permission() { return may; } static async requestPermission() { return may; } };
     const box = $("#ring"), min = $("#ringMin"), turn = async () => { box.click(); await wait(150); }, minutes = async (v) => { min.value = v; min.dispatchEvent(new Event("change", { bubbles: true })); await wait(100); };
     localStorage.removeItem("t2k-me"); click("#gear"); ok("without a name: first pick one", !$("#ringing").hidden && box.disabled && /name/.test($("#ringText").textContent)); click("#closeSet");
-    await tab("you"); click('[data-me="Appel"]'); await wait(60); click("#gear"); ok("with a name: how many are still to come", !box.disabled && /^\d+ votes of Appel/.test($("#ringText").textContent), $("#ringText").textContent); same("ten minutes, unless you say so", min.value, "10");
+    await tab("you"); click('[data-me="Appel"]'); await wait(60); click("#gear"); ok("with a name: how many are still to come", !box.disabled && /^\d+ votes of Appel/.test($("#ringText").textContent), $("#ringText").textContent); same("ten minutes, unless you say so", min.value, "10"); same("and you can read it", [min.offsetWidth, min.offsetHeight], [58, 40]);
     may = "denied"; await turn(); ok("blocked: it says so and stays off", !box.checked && /blocks/.test($("#ringMsg").textContent)); may = "granted"; key = ""; await turn(); ok("a Pi that can't: stays off", !box.checked && /right now/.test($("#ringMsg").textContent)); key = "BAEC";
     await minutes("25"); told.length = 0; await turn(); const on = told.find((x) => x[0] === "on")?.[1]; ok("on", box.checked && !$("#ringMsg").textContent);
     ok("the Pi gets places and minutes, no name", on && on.minutes === 25 && on.hello && on.songs.length > 3 && on.songs.every((p) => p >= 1 && p <= 2000) && !JSON.stringify(on).includes("Appel"), JSON.stringify(on));
@@ -480,6 +480,44 @@ const JOBS = {
     told.length = 0; click('[data-me="Framboos"]'); await wait(100); same("another name: other songs", told.map((x) => x[0]), ["on"]); await T2kRing.sync(); same("nothing new: nothing sent", told.length, 1);
     click("#gear"); told.length = 0; await turn(); ok("off: the Pi forgets the phone, and so does the browser", !box.checked && told[0]?.[0] === "off" && !sub && !JSON.parse(localStorage["t2k-ring"]).on); click("#closeSet");
     const text = await (await old("sw.js")).text(), page = await (await old("js/t2klist.js")).text(); same("sw.js and the page know the same Pi", /const PI = "(.*?)"/.exec(text)[1], /const RADIO = "(.*?)"/.exec(page)[1]);
+  },
+
+  // ---------------------------------------------------------------- Radio 2 in the app and Last.fm (js/t2kradio.js), with a made-up player, Pi and clock
+  async radio() {
+    await ready(); const told = [], old = window.fetch, real = Date.now; let skew = 0, song = null, made = null, answer = { ok: true }, key = "k".repeat(32);
+    window.fetch = async (u, o) => { const m = /ts\.net:8443\/(.*)$/.exec(String(u)) || /pi\.test\/(.*)$/.exec(String(u)); if (!m) return old(u, o); const x = o.body && JSON.parse(o.body); if (m[1]) told.push([m[1], x]); if (answer === null && m[1].startsWith("fm/")) throw new TypeError("offline");
+      return new Response(JSON.stringify(!m[1] ? { song, age: 1 } : m[1] === "fm" ? { key } : m[1] === "fm/link" ? { sk: "made-up-sk", name: "Appel" } : answer)); };
+    Date.now = () => real() + skew;
+    window.Audio = class extends EventTarget { constructor() { super(); made = this; this.currentTime = 0; this.readyState = 0; this.paused = true; this.n = 0; } play() { this.paused = false; this.readyState = 4; this.n++; this.currentTime = 0; this.dispatchEvent(new Event("play")); this.dispatchEvent(new Event("playing")); return Promise.resolve(); }
+      pause() { if (!this.paused) { this.paused = true; this.dispatchEvent(new Event("pause")); } } load() {} removeAttribute() { this.src = ""; } };
+    const go = (s, sound = true) => { for (let i = 0; i < s; i += 5) { skew += 5000; if (sound) made.currentTime += 5; made.dispatchEvent(new Event("timeupdate")); } };
+    const all = T(), last = all.years.length - 1, year = all.years[last], songOf = (p) => all.songs[all.byYear[last][p - 1]], dutch = (t) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam", dateStyle: "short", timeStyle: "medium" }).format(t);
+    const air = () => T2kRadioTest.clock(), next = async (p, ago = 0) => { const from = Math.floor(air() / 1000) * 1000 - ago * 1000; song = { title: songOf(p).t, artist: songOf(p).a, from: dutch(from) }; await T2kRadioTest.poll(); return from; };
+    const fm = () => JSON.parse(localStorage["t2k-fm"] || "null"), sent = (w) => told.filter((x) => x[0] === "fm/" + w).map((x) => x[1]), hour = [...document.querySelectorAll(".song.airs")][0], p0 = songOf(1) && all.songs[hour.dataset.id].p[last], long = (p) => all.seconds?.[year]?.[p - 1] || 210;
+    const b = $("#tune"); ok("off", b.getAttribute("aria-pressed") === "false" && !made); await next(p0);
+    b.click(); await wait(50); ok("on: the stream of Radio 2", b.getAttribute("aria-pressed") === "true" && /^https:\/\/icecast\.omroep\.nl\//.test(made.src)); same("the lock screen has the song", navigator.mediaSession?.metadata?.title, songOf(p0).t);
+    go(200); await wait(30); ok("not connected: nothing goes to Last.fm", !told.some((x) => x[0].startsWith("fm/")));
+    click("#gear"); await wait(60); ok("Settings: connect", !$("#fm").hidden && !$("#fmOn").hidden && $("#fmOff").hidden); let to = ""; T2kRadio.test((u) => (to = u)); click("#fmOn"); const u = new URL(to || "x:"); ok("to Last.fm, and back here", u.origin === "https://www.last.fm" && u.searchParams.get("api_key") === key && u.searchParams.get("cb") === location.origin + "/" && JSON.parse(localStorage["t2k-fm-wait"]).at > 0, to); click("#closeSet"); localStorage.removeItem("t2k-fm-wait");
+    localStorage["t2k-fm"] = JSON.stringify({ sk: "made-up-sk", name: "Appel", sent: 0, queue: [] });
+    const p1 = p0 - 1, f1 = await next(p1), half = Math.min(240, long(p1) / 2); go(10); await wait(30); same("a new song: Last.fm hears it's on", sent("now").map((x) => [x.track, x.artist]), [[songOf(p1).t, songOf(p1).a]]);
+    go(half - 25); await wait(30); same("less than half: not yet", sent("scrobble").length, 0); go(30, false); await wait(30); same("no sound: that doesn't count", sent("scrobble").length, 0); go(25); await wait(50);
+    same("half: scrobbled, with when it started", sent("scrobble"), [{ sk: "made-up-sk", artist: songOf(p1).a, track: songOf(p1).t, long: Math.round(long(p1)), at: Math.floor(f1 / 1000) }]); go(60); await wait(30); same("once", sent("scrobble").length, 1); same("kept: how many", [fm().sent, fm().queue.length], [1, 0]);
+    answer = null; const p2 = p0 - 2; await next(p2, 60); go(Math.min(240, long(p2) / 2) + 10); await wait(50); same("the Pi away: it waits", [fm().sent, fm().queue.length], [1, 1]); answer = { ok: true }; skew += 61000; await wait(5300); same("and goes later", [fm().sent, fm().queue.length], [2, 0]);
+    b.click(); ok("off", b.getAttribute("aria-pressed") === "false" && !made.src && made.paused); const n = sent("scrobble").length; await next(p0 - 3); go(300); await wait(30); same("off: nothing counts", sent("scrobble").length, n);
+    b.click(); await wait(30); const plays = made.n; made.dispatchEvent(new Event("error")); await wait(1200); same("the stream broke: again", made.n, plays + 1); made.pause(); ok("another app plays: off", b.getAttribute("aria-pressed") === "false"); made.play(); ok("and on again when the phone says so", b.getAttribute("aria-pressed") === "true");
+    { const was = made; T2kEmbed.card(songOf(1), () => true, true); await wait(60); ok("Wrapped stays quiet for the radio", T2kRadio.on() && !T2kEmbed.song() && made === was); }
+    answer = { ok: false, gone: true, again: false }; await next(p0 - 4); go(Math.min(240, long(p0 - 4) / 2) + 10); await wait(50); ok("access taken back: connect again", fm().gone && !fm().sk); click("#gear"); await wait(60); ok("and it says so", /anymore/.test($("#fmText").textContent) && !$("#fmOn").hidden); click("#closeSet"); b.click(); Date.now = real;
+    localStorage.removeItem("t2k-fm"); const at = "&radio=https://pi.test/&now=2026-12-28T14:30";
+    await ask({ reload: `?list=t2k${at}&token=never-asked-for`, then: "radio2", checks: checks.splice(0) });
+  },
+  async radio2() {                                              // back from Last.fm: a token this device didn't ask for, and then one it did
+    await ready(); await wait(300); ok("a token nobody asked for is ignored", !localStorage["t2k-fm"]);
+    localStorage["t2k-fm-wait"] = JSON.stringify({ at: Date.now(), view: "?list=t2k&radio=https://pi.test/&now=2026-12-28T14:30" });
+    await ask({ reload: "?radio=https://pi.test/&token=made-up", then: "radio3", checks: checks.splice(0) });
+  },
+  async radio3() {
+    await ready(); await wait(300); same("connected", JSON.parse(localStorage["t2k-fm"] || "null")?.sk, "made-up-sk"); ok("the token is gone from the address, and the view is back", !/token/.test(location.href) && q("list") === "t2k" && !localStorage["t2k-fm-wait"], location.search);
+    click("#gear"); await wait(100); ok("Settings says who", !$("#fm").hidden && /^Connected as Appel/.test($("#fmText").textContent) && $("#fmOn").hidden); click("#fmOff"); await wait(100); ok("and it's off again", !localStorage["t2k-fm"]);
   },
 
   // ---------------------------------------------------------------- two lists on one device, together or apart (Settings)

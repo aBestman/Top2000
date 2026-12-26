@@ -1769,7 +1769,7 @@ window.T2kYou = (() => {
       if (e.target.closest(".devs")) {
         const was = sound(); localStorage.setItem(DEV, dev() ? "0" : "1"); showDev(); dispatchEvent(new Event("resize"));
         const along = $("#along"); if (along) along.checked = sound();
-        if (sound() !== was && T2kEmbed.on()) { if (sound()) told.play?.(); else T2kEmbed.stop(); }
+        if (sound() !== was && T2kEmbed.on()) { if (sound()) { T2kRadio.stop(); told.play?.(); } else T2kEmbed.stop(); }
       }
     });
     $("#extra").addEventListener("input", (e) => { if (e.target.closest(".tempo")) { setTempo(e.target.value); } });

@@ -87,8 +87,11 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   opens the encrypted lists (js/t2klink.js).
   With none remembered it reads `data/own-test.json`, only on localhost: `{ name, people: [names], him: { name: "hem", "haar" or "hen" } (may be left out), lists: [{ who, year, tracks: [[artist, title], ...] }] }`, with the
   names of voters in it. **Never commit that file** (the repo is public; it's in .gitignore). Without it there are no tabs.
-- **Listen** (`#tune`, next to Live, only during the broadcast): on Android an `intent:` link to the app NPO Luister with Radio 2's live page to fall back on. No public address opens the app
-  on Radio 2 or starts it: npo.nl's own files only name podcasts and events.
+- **Radio 2 in the app** (js/t2kradio.js; `#tune`, next to Live, only during the broadcast): NPO's public stream in an `<audio>`, also with the screen off. While it's on, Wrapped makes no sound; a song on
+  Spotify stops it. No public address opens the app NPO Luister on Radio 2 (npo.nl's own files only name podcasts and events), and a page can't see what another app plays; that's why it plays here.
+- **Last.fm** (Settings; `t2k-fm` = `{ sk, name, sent, last, done, queue }`): what you hear with that button, by Last.fm's rule (half the song or 4 minutes; `spans` = when the player really moved on), only with a
+  song from the Pi, not our estimate. The Pi signs (`/fm`, `/fm/link`, `/fm/now`, `/fm/scrobble`), with the key and secret in its `/etc/radio2.env`; the session key is only on the device. What fails waits in `queue`.
+  Test: `py -I tools/test.py radio`.
 - **Hearts** (the Top 2000): `t2k-likes`, by artist and title, on the device only. `liked` is in `LABEL`, so the badges' filter and the address know it.
 - **Notifications** (Settings; js/t2kring.js, the end of sw.js, `Plan` and below in pi/radio2.py; `t2k-ring` = `{ on, minutes, sent }`): Web Push. The Pi makes its own key, gets the push address of a phone
   with the places of the votes and the minutes (no names), and works out from the song on air, the order and the lengths when each is on. The message is empty; sw.js asks the Pi (`/due`) what

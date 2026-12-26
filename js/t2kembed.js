@@ -81,7 +81,7 @@ window.T2kEmbed = (() => {
   const louder = (loud) => { const out = ctx.createGain(); out.gain.value = loud; out.connect(ctx.destination); return out; };
   function drum(ms, loud = .6) {
     if (roll) { const { out, timer } = roll; roll = null; clearInterval(timer); out.gain.setTargetAtTime(0, ctx.currentTime, .03); setTimeout(() => out.disconnect(), 400); player?.duck?.(false); }
-    if (!ms) return;
+    if (!ms || T2kRadio.on()) return;
     wake();
     const out = louder(loud), t0 = ctx.currentTime + .05, full = t0 + ms / 1000, end = full + HOLD; let t = t0, i = 0;
     const mine = (roll = { out, timer: setInterval(() => beats(), 150) });
@@ -97,7 +97,8 @@ window.T2kEmbed = (() => {
     beats(); player?.duck?.(true);
   }
   function hit(loud = .6) {
-    drum(0); wake();
+    drum(0); if (T2kRadio.on()) return;
+    wake();
     const out = louder(loud), at = ctx.currentTime + .02;
     hiss(out, at, "highpass", 5200, .5, 1.5); hiss(out, at, "bandpass", 1700, .7, .16); skin(out, at, 130, 46, .95, .38);
     player?.duck?.(true); setTimeout(() => { if (!roll) player?.duck?.(false); }, 700); setTimeout(() => out.disconnect(), 2000);
@@ -284,7 +285,7 @@ window.T2kEmbed = (() => {
   // The page you're at: its song, or null (what plays goes on). plays: is the sound on?
   async function card(s, plays, soon) {                         // soon: at once, you asked for it
     const mine = ++turn;
-    if (!plays()) return;
+    if (!plays() || T2kRadio.on()) return;                      // the radio is on: that goes first
     if (dock) ask(false);
     if (apple()) fetchAll();
     if (!s) return void make(apple() ? T2kLink.clipAt(FIRST) : OPEN).catch((e) => console.warn(e));      // on the cover already, so that the calendar starts with music

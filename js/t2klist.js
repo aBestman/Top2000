@@ -419,13 +419,19 @@
     }
     return best.pos ? best : null;
   }
+  function onNow(song) {                                        // for the player and Last.fm (js/t2kradio.js): our spelling, or Radio 2's own if it isn't in the list
+    if (!song) return null;
+    const l = airing(), s = heard && T.songs[T.byYear[T.years.indexOf(l.year)][heard.pos - 1]], from = heard?.from || new Date(`${song.from.replace(" ", "T")}+01:00`).getTime();
+    return clockNow() - from < 12e5 ? { title: s?.t || song.title, artist: s?.a || song.artist, from, long: Math.round((heard && T.seconds?.[l.year]?.[heard.pos - 1]) || 210) } : null;
+  }
   async function listen() {
     const l = T && airing();
-    if (!radio || !l || document.hidden || (shift && radio === RADIO) || (deaf > 2 && deaf++ % 6)) return;      // no answer three times: every two minutes
+    if (!radio || !l || (document.hidden && !T2kRadio.on()) || (shift && radio === RADIO) || (deaf > 2 && deaf++ % 6)) return;      // no answer three times: every two minutes
     const stop = new AbortController(), late = setTimeout(() => stop.abort(), 9000);
     try {
       const { song, age } = await (await fetch(radio, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: stop.signal })).json();
       heard = song && age < 90 ? recognise(song) : null;
+      T2kRadio.song(onNow(song && age < 90 ? song : null));
       if (heard) heard.until = Date.now() + 9e4;
       deaf = 0;
     } catch { deaf++; }
@@ -454,19 +460,13 @@
   function onAir() {                                            // the button, the mark on the hour and on the song
     const l = airing(), h = l && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
     const li = l && l.year === year ? $(`.song[data-id="${playing(l)}"]`) : null, was = $(".song.airs");
-    $("#live").hidden = $("#tune").hidden = !l;
+    $("#live").hidden = !l; $("#tune").hidden = !l && !T2kRadio.on();
     if (was !== li) { was?.classList.remove("airs"); li?.classList.add("airs"); }
     if (old === h) return;
     if (old) { old.classList.remove("now"); old.querySelector("em").remove(); }
     if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", `<em><a href="https://www.nporadio2.nl/gedraaid" target="_blank" rel="noopener" title="What Radio 2 has played">On air<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8 8 2M3.5 2H8v4.5"/></svg></a></em>`); }
   }
   setInterval(() => { if (T) onAir(); }, 15000);
-  // Listen: on Android the app NPO Luister (npo.nl says it may open its links), or Radio 2's own live page if it isn't there. Elsewhere that page.
-  if (/Android/.test(navigator.userAgent)) {
-    const a = $("#tune");
-    a.href = `intent://npo.nl/luister#Intent;scheme=https;package=nl.omroep.npo.luister;S.browser_fallback_url=${encodeURIComponent(a.href)};end`;
-    a.removeAttribute("target");
-  }
   // From a notification (sw.js): to the song that's on.
   async function live() {
     if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
@@ -475,6 +475,7 @@
     if (here() === "t2k") $("#live").click();
   }
   navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "live" && T) live(); });
+  if (location.hostname === "localhost") window.T2kRadioTest = { clock: clockNow, poll: listen };      // for tools/smoke.js
   setInterval(listen, 20000); setTimeout(listen, 1500);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { onAir(); listen(); } });
   $("#live").addEventListener("click", () => {
@@ -1122,6 +1123,7 @@
     const v = asked();
     readAddress();
     if (v) { keep(); look(v); } else { document.body.classList.remove("view"); thumb.style.transition = "none"; mark(); draw(); }      // a list is drawn when you go there
+    T2kRadio.start({ pi: radio, clock: clockNow, over: () => { const hs = hoursOf(Engine.t2k.data().years.at(-1)); return !hs || clockNow() > hs[0].t + 36e5; }, poll: listen, draw: () => T && onAir(), say });
     T2kRing.start({ pi: radio, votes: ringing, over: () => { const hs = hoursOf(Engine.t2k.data().years.at(-1)); return !radio || !hs || clockNow() > hs[0].t + 36e5; } });
     if (location.hash === "#live") live();
     T2kLink.start({ kind: () => kind, year: () => year, lists, replace, open: visit, say });

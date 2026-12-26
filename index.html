@@ -71,8 +71,9 @@
   <div class="np glass" id="np" hidden><button type="button" class="hold" id="npHold"></button><button type="button" class="to" id="npGo"></button></div>
   <button type="button" class="top glass" id="top" aria-label="Back to the top" title="Back to the top" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
-  <a class="top glass" id="tune" href="https://www.nporadio2.nl/live" target="_blank" rel="noopener" aria-label="Listen to Radio 2" title="Listen to Radio 2" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14.5V13a8 8 0 0 1 16 0v1.5M4 14.5a2 2 0 0 1 2-2h1.5v7H6a2 2 0 0 1-2-2zM20 14.5a2 2 0 0 0-2-2h-1.5v7H18a2 2 0 0 0 2-2z"/></svg></a>
+  <!-- Radio 2, here in the app (js/t2kradio.js) -->
+  <button type="button" class="top glass" id="tune" aria-pressed="false" aria-label="Listen to Radio 2" title="Listen to Radio 2" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="ears" d="M4 14.5V13a8 8 0 0 1 16 0v1.5M4 14.5a2 2 0 0 1 2-2h1.5v7H6a2 2 0 0 1-2-2zM20 14.5a2 2 0 0 0-2-2h-1.5v7H18a2 2 0 0 0 2-2z"/><path class="halt" d="M7 7h10v10H7z"/></svg></button>
   <button type="button" class="live" id="live" title="To the song that's on air now" hidden><i></i>Live</button>
   </div>
   <!-- The years to choose from, for both buttons. Outside the bar: glass inside glass can't see the page. -->
@@ -103,6 +104,13 @@
       <button type="button" class="do" id="spOn">Connect Spotify</button>
       <button type="button" class="small" id="spOff" hidden>Disconnect</button>
       <p class="msg" id="spMsg" role="status"></p>
+      </section>
+      <section id="fm" hidden>
+      <h3>Last.fm</h3>
+      <p id="fmText"></p>
+      <button type="button" class="do" id="fmOn">Connect Last.fm</button>
+      <button type="button" class="small" id="fmOff" hidden>Disconnect</button>
+      <p class="msg" id="fmMsg" role="status"></p>
       </section>
       <section>
       <h3>Lists</h3>
@@ -157,6 +165,7 @@
   <script src="js/t2krad.js?v=29"></script>
   <script src="js/t2kyou.js?v=29"></script>
   <script src="js/t2kring.js?v=29"></script>
+  <script src="js/t2kradio.js?v=29"></script>
   <script src="js/t2klist.js?v=29"></script>
 </body>
 </html>

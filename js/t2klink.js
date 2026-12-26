@@ -361,6 +361,7 @@ window.T2kLink = (() => {
     }, 600);
   }
   async function playOn(body) {                                 // without a body: go on with what was paused
+    T2kRadio.stop();
     const go = (id) => ask("me/player/play" + (id ? `?device_id=${encodeURIComponent(id)}` : ""), { method: "PUT", ...(body && { body: JSON.stringify(body) }) });
     try { await go(); } catch (e) {
       if (e.message !== "closed") throw e;

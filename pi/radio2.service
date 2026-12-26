@@ -5,6 +5,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# Your own API key and secret of Last.fm, if you want scrobbling (setup.sh asks for them)
+EnvironmentFile=-/etc/radio2.env
 ExecStart=/usr/bin/python3 -I /usr/local/bin/radio2.py
 # It ends by itself after the Top 2000 (END in radio2.py): then it isn't started again, also not when the Pi restarts, and the public address goes
 Restart=on-failure
