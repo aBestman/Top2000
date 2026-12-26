@@ -23,6 +23,14 @@ const tab = async (k) => { click(`[data-list=${k}]`); await until(`tab ${k}`, ()
 const BAD = /undefined|NaN|\[object/;
 const back = async () => { history.back(); await new Promise((done) => addEventListener("popstate", done, { once: true })); await wait(60); };
 
+async function seal(password, snap) {                          // a list, encrypted as the tools do it, on the test server
+  const enc = new TextEncoder(), b64 = (u) => btoa(String.fromCharCode(...u));
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]), bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode("scrobblestudio-share-v1"), iterations: 600000, hash: "SHA-256" }, base, 512));
+  const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bits.slice(0, 32))).slice(0, 16)].map((x) => x.toString(16).padStart(2, "0")).join(""), iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await crypto.subtle.importKey("raw", bits.slice(32), { name: "AES-GCM" }, false, ["encrypt"]), enc.encode(JSON.stringify(snap))));
+  await fetch(`/lists/${id}.json`, { method: "POST", body: JSON.stringify({ v: 1, cipher: "AES-256-GCM", iv: b64(iv), data: b64(data) }) });
+}
+
 const JOBS = {
   // ---------------------------------------------------------------- the engine: matching, labels, own lists. No page needed.
   async engine() {
@@ -104,7 +112,8 @@ const JOBS = {
     click("#gear"); ok("settings open", $("#settings").open); click("#hours"); await wait(80); ok("hours off: plain groups", !$(".hour") && rows().length === 2000); click("#hours"); await wait(80); ok("hours on again", $(".hour")); click("#closeSet");
     // live (on localhost it's always the 28th of December)
     ok("the live button", !$("#live").hidden); click("#live"); await wait(150); const h = $(".hour > h2.now");
-    ok("brings you to the hour on air", h && Math.abs(h.getBoundingClientRect().top - $("#bar").getBoundingClientRect().bottom) < 40, () => h?.getBoundingClientRect().top);
+    { const li = $(".song.airs")?.getBoundingClientRect(), top = h?.getBoundingClientRect().top, bar = $("#bar").getBoundingClientRect().bottom;      // the heading: at the bar, or right above the song when that's the first of its hour
+      ok("brings you to the song on air, in the middle", li && Math.abs((li.top + li.bottom) / 2 - innerHeight / 2) < 60, () => JSON.stringify(li)); ok("under the heading of its hour", li && top > bar - 5 && top < li.top, () => `${top}, the bar ends at ${bar}`); }
     const airs = $(".song.airs"), box = airs?.getBoundingClientRect(), airId = Number(airs?.dataset.id), airPos = T().byYear.at(-1).indexOf(airId) + 1;
     ok("and to one song, in the middle of the page", $$(".song.airs").length === 1 && box.top > $("#bar").getBoundingClientRect().bottom + 40 && box.bottom < innerHeight, () => box?.top);
     ok("a song of that hour", h.parentNode.contains(airs) && airPos > 0, airPos); ok("a link to what Radio 2 played", $("em a", h)?.href === "https://www.nporadio2.nl/gedraaid");
@@ -449,16 +458,42 @@ const JOBS = {
     ok("nothing of Apple on the device", !Object.values(localStorage).join().includes("mzaf"));
   },
 
+  // ---------------------------------------------------------------- two lists on one device, together or apart (Settings)
+  async together({ shots }) {
+    expected = ["404", "No own list"];
+    const all = T() || (await Engine.t2k.ready()), inside = all.byYear.at(-1), y = all.years.at(-1), song = (i, v) => ({ a: all.songs[inside[i]].a, t: all.songs[inside[i]].t, v }), some = (from, n, v) => [...Array(n).keys()].map((i) => song(from + i, v));
+    // Appel is in both, with the same ten songs (and one more in the first); Banaan only in the first and Citroen only in the second
+    await seal("throwaway-test-pass-rood", { v: 1, title: "Rood fruit", people: Engine.people(["Appel", "Banaan"]), songs: [...some(0, 10, [["Appel", [y]]]), ...some(20, 4, [["Banaan", [y]]]), song(24, [["Appel", [y]], ["Banaan", [y]]])] });
+    await seal("throwaway-test-pass-geel", { v: 1, title: "Geel fruit", people: Engine.people(["Appel", "Citroen"]), songs: [...some(0, 9, [["Appel", [y]]]), song(9, [["Appel", [y]], ["Citroen", [y]]]), ...some(40, 7, [["Citroen", [y - 1, y]]])] });
+    const red = () => $$(".song.voted").length, names = () => $$(".you [data-me], .cover [data-me]").map((b) => b.dataset.me).sort().join(), use = async (k) => { click("#gear"); click(`[data-use=${k}]`); await wait(250); click("#closeSet"); await wait(100); };
+    await until("the password screen", () => $("#gate").open); $("#gatePw").value = "throwaway-test-pass-rood"; click("#gateForm .do"); await until("Wrapped", () => $(".leaf.cover"), 15000);
+    click("#gear"); ok("one list: nothing to combine", $("#together").hidden); click("#closeSet"); await tab("t2k"); same("red: the first list", red(), 15); click("#gear");
+    click("#addBtn"); $("#pw").value = "throwaway-test-pass-geel"; click("#addForm .do"); await until("the second list", () => !$("#settings").open && $("#title").textContent === "Geel fruit", 15000); await wait(500);
+    click("#gear"); ok("two lists: they can be combined, and aren't yet", !$("#together").hidden && !$$("[data-use]").some((b) => b.checked)); if (shots) { $("#together").scrollIntoView({ block: "end" }); await wait(300); await ask({ shot: "settings" }); } click("#closeSet");
+    await tab("t2k"); same("red: only the open list", red(), 17);
+    await use("top"); same("red: both lists, and you're still there", [red(), q("list")], [22, "t2k"]);
+    await tab("own"); same("the friends' list isn't combined", [$("#title").textContent, rows().length], ["Geel fruit", 17]); await tab("you"); same("nor Stats", names(), "Appel,Citroen");
+    await use("tale"); same("Stats: everybody", names(), "Appel,Banaan,Citroen"); click('[data-me="Banaan"]'); await wait(100); same("with their own votes", Number($(".tiles b").textContent), 5);
+    { const b = $(".you [data-own]"); ok("a song of the other list", b); if (b) { click(b); await until("opens in the Top 2000", () => q("list") === "t2k" && $(".song.on.voted")); await wait(600); } }
+    await tab("story"); same("Wrapped too", names(), "Appel,Banaan,Citroen"); click('.cover [data-me="Appel"]'); await wait(200); ok("and it works", $$(".leaf").length > 5 && !BAD.test($("#leaves").textContent));
+    await tab("own"); await use("own"); same("the friends' list: all of it", [$("#title").textContent, $("#ownName").textContent, rows().length], ["All lists", "All lists", 22]);
+    { const li = rows().find((r) => $$("[data-voter]", r).length === 2); same("a round in both lists counts once", $$("[data-voter] sup", li).map((x) => x.textContent), ["1", "1"]); }
+    if (shots) await ask({ shot: "own" });
+    await ask({ reload: "?list=t2k", then: "together2", checks: checks.splice(0) });
+  },
+  async together2() {
+    expected = ["404", "No own list"];
+    await until("open again", () => rows().length === 2000 && !$("#tabs").hidden, 15000); await until("still combined", () => $$(".song.voted").length === 22); same("the friends' list too", $("#ownName").textContent, "All lists");
+    window.confirm = () => true; click("#gear"); click($$("[data-drop]").find((b) => /Rood/.test(b.ariaLabel))); await until("one forgotten: only the other", () => $$(".song.voted").length === 17); ok("nothing left to combine", $("#together").hidden && $("#ownName").textContent === "Geel fruit"); click("#closeSet");
+  },
+
   // ---------------------------------------------------------------- the password: a list that's encrypted here, as the tools do it
   async gate({ shots }) {
-    const PASS = "throwaway-test-pass", enc = new TextEncoder(), b64 = (u) => btoa(String.fromCharCode(...u));
+    const PASS = "throwaway-test-pass";
     expected = ["404", "No own list", "Nope", "No list for this password"];
-    const base = await crypto.subtle.importKey("raw", enc.encode(PASS), "PBKDF2", false, ["deriveBits"]), bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode("scrobblestudio-share-v1"), iterations: 600000, hash: "SHA-256" }, base, 512));
-    const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bits.slice(0, 32))).slice(0, 16)].map((x) => x.toString(16).padStart(2, "0")).join(""), iv = crypto.getRandomValues(new Uint8Array(12));
     const songs = T() || (await Engine.t2k.ready()), inside = songs.byYear.at(-1), of = (i) => songs.songs[inside[i]], y = songs.years.at(-1);
     const snap = { v: 1, title: "Geheim fruit", people: Engine.people(["Appel", "Banaan"]), songs: [...Array(30).keys()].map((i) => ({ a: of(i * 9).a, t: of(i * 9).t, v: i % 3 ? [["Appel", [y]]] : [["Appel", [y - 1, y]], ["Banaan", [y]]], s: ["testtest", "cover"] })), more: [{ a: of(700).a, t: of(700).t, v: [["Appel", [y - 5]]] }, { a: "De Verzonnen Band", t: "Van vroeger", v: [["Appel", [y - 5]]] }] };
-    const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await crypto.subtle.importKey("raw", bits.slice(32), { name: "AES-GCM" }, false, ["encrypt"]), enc.encode(JSON.stringify(snap))));
-    await fetch(`/lists/${id}.json`, { method: "POST", body: JSON.stringify({ v: 1, cipher: "AES-256-GCM", iv: b64(iv), data: b64(data) }) });
+    await seal(PASS, snap);
     await until("the password screen", () => $("#gate").open); if (shots) await ask({ shot: "gate" });
     ok("the list behind it", rows().length === 2000 && $("#tabs").hidden);
     const go = async (text) => { $("#gatePw").value = text; click("#gateForm .do"); await until("an answer", () => !$("#gateForm .do").disabled, 15000); };

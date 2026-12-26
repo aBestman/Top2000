@@ -57,7 +57,9 @@
     return { i, later, year: T.years[i], pos: s.p[i] };
   }
   // Who of your own list voted for this song, as circles with the number of votes each gave it. Shown with the chart; in the Top 2000 the colour of the row says there are any.
-  const votersOf = (id) => (kind === "own" ? T.songs[id].by : kept.own?.T.voters.get(id)) || null;
+  // crowd(): the list they come from; in the Top 2000 that can be all your lists together (Settings, js/t2klink.js).
+  const crowd = () => (kind === "own" ? T : kept.own?.T.top || kept.own?.T);
+  const votersOf = (id) => (kind === "own" ? T.songs[id].by : crowd()?.voters.get(id)) || null;
   const circles = (id) => {
     const v = votersOf(id);
     return v ? `<div class="dots">${v.map((p) => `<button type="button" class="dot" style="--c:${p.color}" ${voter(p)}>${esc(p.initials)}<sup>${p.years.length}</sup></button>`).join("")}</div>` : "";
@@ -517,7 +519,7 @@
     filter?.artist ? u.searchParams.set("only", filter.artist) : u.searchParams.delete("only");
     filter && "song" in filter ? u.searchParams.set("song", filter.song) : u.searchParams.delete("song");
     filter?.released ? u.searchParams.set("released", filter.released) : u.searchParams.delete("released");
-    filter?.voter ? u.searchParams.set("voter", kept.own.T.people.find((p) => p.name === filter.voter).initials) : u.searchParams.delete("voter");   // no names in the address
+    filter?.voter ? u.searchParams.set("voter", crowd().people.find((p) => p.name === filter.voter).initials) : u.searchParams.delete("voter");   // no names in the address
     filter?.label ? u.searchParams.set("label", filter.label) : u.searchParams.delete("label");
     history.replaceState(history.state, "", u);
     T2kLink.drawn();
@@ -745,7 +747,7 @@
   // On top who you can choose: the voters of your own list, all of them or the ones you're typing. Digits: release years.
   function chips(text) {
     const t = text.toLowerCase(), chip = (data, on, html) => `<div role="option" class="hit chip${on ? " on" : ""}" ${data}>${html}</div>`;
-    const who = (kept.own?.T || (kind === "own" ? T : null))?.people.filter((p) => p.name.toLowerCase().startsWith(t) && votedBy(p.name).length) || [];
+    const who = crowd()?.people.filter((p) => p.name.toLowerCase().startsWith(t) && votedBy(p.name).length) || [];
     const n = new Map();
     if (/^\d{2,4}$/.test(t)) for (const s of T.songs) {           // 1975, 197 (1970 to 1979) or 75
       if (s?.y && (t.length === 2 ? String(s.y).endsWith(t) : String(s.y).startsWith(t))) n.set(s.y, (n.get(s.y) || 0) + (s.p[T.years.indexOf(year)] ? 1 : 0));
@@ -880,10 +882,18 @@
     $("#extra").hidden = !v;
     mark();
     if (!v) return;
-    const from = T2kYou.show(v, { lists, open: visit, say });
+    const from = T2kYou.show(v, { lists: () => { const l = lists(); return { ...l, own: l.own?.tale || l.own }; }, open: fromTale, say });
     document.title = `${v === "you" ? "Stats" : "Wrapped"} · Friends2000`;
     history.replaceState(history.state, "", `${location.pathname}?list=${v}`);
     scrollTo(0, from);
+  }
+  // Wrapped and Stats can be about all your lists together while the friends' list isn't: the same song there, else in the Top 2000.
+  function fromTale(k, id) {
+    const { own } = lists(), s = k === "own" && own.tale && own.tale.songs !== own.songs && [...own.tale.songs, ...own.tale.extra][id];
+    if (!s) return visit(k, id);
+    const same = own.songs.find((x) => (s.real ? x.real?.id === s.real.id : !x.real && x.a === s.a && x.t === s.t));
+    if (same) return visit("own", same.id);
+    s.real ? visit("t2k", s.real.id) : say(esc(s.t), `${esc(s.a)}. Only in another of your lists.`);
   }
   const tabs = $("#tabs"), page = $("#page"), thumb = $("#thumb");
   const keep = () => { kept[kind] = { T, year, since, artist, filter, opened, perArtist, home, place: place() }; };
@@ -1051,7 +1061,7 @@
     since = q.get("since") === "none" ? null : T.years.includes(c) && c < year ? c : before(year);
     const known = (k) => (Engine.t2k.artists(T).has(k) ? k : null), only = known(q.get("only")), song = q.get("song");
     artist = known(q.get("artist"));
-    const p = kept.own?.T.people.find((x) => x.initials === q.get("voter"));
+    const p = crowd()?.people.find((x) => x.initials === q.get("voter"));
     filter = p && votedBy(p.name).length ? { voter: p.name } : releasedIn(Number(q.get("released"))).length ? { released: Number(q.get("released")) } : Object.hasOwn(LABEL, q.get("label")) ? { label: q.get("label") } : only ? { artist: only } : /^\d+$/.test(song) && T.songs[song] ? { song: Number(song) } : null;
   }
   (async () => {

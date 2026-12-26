@@ -24,6 +24,7 @@ JOBS = {
     "editions": ("editions", {}, "phone", {}),
     "tabs": ("tabs", {}, "phone", {}),
     "gate": ("gate", {}, "phone", {"host": "127.0.0.1"}),
+    "together": ("together", {}, "phone", {"host": "127.0.0.1"}),
     "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),
     "hands": ("hands", {}, "phone", {"link": True}),
@@ -289,7 +290,7 @@ def main():
     Handler.lists = json.dumps(own() if a.own else made_up()).encode()
     t0, serve = time.time(), lambda: Server(("127.0.0.1", 0), functools.partial(Handler, directory=str(ROOT)))
     server = serve(); threading.Thread(target=server.serve_forever, daemon=True).start()
-    names = a.jobs or [j for j in JOBS if j != "speed" and not (a.own and j in ("engine", "gate", "offline", "editions"))]
+    names = a.jobs or [j for j in JOBS if j != "speed" and not (a.own and j in ("engine", "gate", "together", "offline", "editions"))]
     def job(name):
         if not JOBS[name][3].get("alone"): return run(name, server.server_port, a)
         mine = serve(); threading.Thread(target=mine.serve_forever, daemon=True).start()      # a server of its own, to switch off

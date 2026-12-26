@@ -52,17 +52,54 @@ window.T2kLink = (() => {
     return snap;
   }
   // The list, and what came with it from Spotify: by song name, so the same song in the Top 2000 has it too. Others are looked up.
+  // A list as it's read is a part: { title, people, lists, more }. With "Combine your lists" (Settings) all the lists on this device
+  // go together, for each of three uses apart: `top` (who voted, in the Top 2000), `tale` (Wrapped and Stats) and `own` (the friends' list).
+  const TOGETHER = "t2k-together", uses = () => read(TOGETHER) || {};
+  const parts = new Map();                                      // by id, of the lists read since the page opened
+  let part = null, missing = 0;                                 // the open one; how many of the others couldn't be read
   const came = new Map(), clips = new Map();
   const CLIP = /^\d+\/v\d+(\/[0-9a-f]{2}){3}\/[0-9a-f-]{36}\/mzaf_\d+$/;      // what a list keeps of the address of Apple's clip: the part that differs
   const clipAt = (x) => (CLIP.test(x) ? `https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview${x}.plus.aac.p.m4a` : null);
-  function listed(x) {
-    const list = Engine.t2k.own(x);
+  function listed(...all) {
     came.clear(); sleeves.clear(); clips.clear();
-    for (const s of [...list.songs, ...list.extra]) { const u = clipAt(s.clip?.[0]); if (u) clips.set(songKey(s), u); }
-    for (const s of [...list.songs, ...list.extra]) if (s.spotify) came.set(songKey(s), { uri: "spotify:track:" + s.spotify[0], cover: s.spotify[1] && "https://i.scdn.co/image/" + s.spotify[1] });
-    return list;
+    for (const s of all.flatMap((l) => [...l.songs, ...l.extra])) {
+      const u = clipAt(s.clip?.[0]), k = songKey(s);
+      if (u && !clips.has(k)) clips.set(k, u);
+      if (s.spotify && !came.has(k)) came.set(k, { uri: "spotify:track:" + s.spotify[0], cover: s.spotify[1] && "https://i.scdn.co/image/" + s.spotify[1] });
+    }
   }
-  function toOwn(snap, title) {                                 // a shared list -> the shape of the Top 2000
+  // Somebody in two lists is one person (names are unique in the tools that make the lists), and a round of theirs counts once.
+  function merge(all) {
+    const him = new Map(all.flatMap((p) => p.people.filter((x) => x.him).map((x) => [x.name, x.him]))), key = (l) => l.who + "|" + l.year;
+    const rounds = (lists) => {
+      const by = new Map();
+      for (const l of lists) by.set(key(l), { ...l, tracks: [...(by.get(key(l))?.tracks || []), ...l.tracks] });
+      return by;
+    };
+    const lists = rounds(all.flatMap((p) => p.lists)), more = rounds(all.flatMap((p) => p.more || []).filter((l) => !lists.has(key(l))));
+    return { people: Engine.people([...new Set(all.flatMap((p) => p.people.map((x) => x.name)))]).map((p) => ({ ...p, him: him.get(p.name) })), lists: [...lists.values()], more: [...more.values()] };
+  }
+  const load = async (x) => { const p = toPart(await open(x.id, x.key), x.title); parts.set(x.id, p); return p; };
+  function others(id) {                                         // the other lists on this device, when something is combined
+    const on = uses();
+    missing = 0;
+    return !(on.top || on.tale || on.own) ? [] : Promise.all(store.all().lists.filter((x) => x.id !== id).map((x) => parts.get(x.id) || load(x).catch((e) => { missing++; console.warn("A list is left out: " + e.message); return null; })));
+  }
+  // The list for the friends' tab; when it differs, `top` and `tale` in it are the ones for the other two uses.
+  async function build(p, rest) {
+    const all = [p, ...await rest].filter(Boolean).sort((a, b) => a.title.localeCompare(b.title)), on = all.length > 1 ? uses() : {}, some = on.top || on.tale || on.own;
+    const one = some && on.top && on.tale && on.own ? null : Engine.t2k.own({ ...p, name: p.title }), both = some ? Engine.t2k.own({ ...merge(all), name: "All lists" }) : null;
+    listed(...[one, both].filter(Boolean));
+    part = p;
+    return both ? { ...(on.own ? both : one), top: on.top ? both : one, tale: on.tale ? { ...both, name: all.map((x) => x.title).join(" + ") } : one } : one;
+  }
+  async function recombine() {                                  // a switch was changed, or a list forgotten: you stay where you are
+    if (!part) return;
+    const list = await build(part, others(cur?.id));
+    hooks.replace(list, true);
+    $("#listMsg").textContent = missing ? `${missing === 1 ? "One list" : `${missing} lists`} couldn't be opened, so the others are combined.` : "";
+  }
+  function toPart(snap, title) {                                // a shared list, as Engine.t2k.own() takes it
     const lists = (songs) => {
       const by = new Map();
       for (const s of songs) for (const [who, years] of s.v) for (const year of years) {
@@ -72,21 +109,21 @@ window.T2kLink = (() => {
       }
       return [...by.values()];
     };                                                          // snap.more: other years, only for someone's own numbers
-    return listed({ name: title || snap.title || "My list", people: snap.people.map(({ name, initials, color, him }) => ({ name, initials, color, him })), lists: lists(snap.songs), more: lists(snap.more || []) });
+    return { title: title || snap.title || "My list", people: snap.people.map(({ name, initials, color, him }) => ({ name, initials, color, him })), lists: lists(snap.songs), more: lists(snap.more || []) };
   }
   async function testList() {
     if (!DEV) return null;
     const r = await fetch("data/own-test.json");
     if (!r.ok) return null;
     const f = await r.json();
-    return listed({ ...f, people: Engine.people(f.people).map((p) => ({ ...p, him: f.him?.[p.name] })) });
+    return { title: f.name, lists: f.lists, more: f.more, people: Engine.people(f.people).map((p) => ({ ...p, him: f.him?.[p.name] })) };
   }
   // The list to start with: the one that was open last, if it's remembered.
   async function first() {
     const v = store.all(), x = v.lists.find((o) => o.id === v.cur);
     try {
-      if (!x) { const t = await testList(); if (t) cur = { test: true }; return t; }
-      const list = toOwn(await open(x.id, x.key), x.title);
+      if (!x) { const t = await testList(); if (t) cur = { test: true }; return t && build(t, others()); }
+      const rest = others(x.id), list = await build(await load(x), rest);
       cur = x;
       return list;
     } catch (e) {
@@ -100,8 +137,9 @@ window.T2kLink = (() => {
     msg.textContent = "Opening…";
     try {
       if (!x && id !== "test") throw new Nope("Forgotten in another tab.");
-      const list = id === "test" ? await testList() : toOwn(await open(x.id, x.key), x.title);
-      if (!list) throw new Error("The test list isn't there.");
+      const p = id === "test" ? await testList() : await load(x);
+      if (!p) throw new Error("The test list isn't there.");
+      const list = await build(p, others(id));
       store.setCur(id === "test" ? null : id);
       cur = id === "test" ? { test: true } : x;
       msg.textContent = "";
@@ -118,6 +156,8 @@ window.T2kLink = (() => {
     $("#lists").innerHTML = (all.map((x) => li(x.id, name(x), x.id === cur?.id, `<button type="button" class="x" data-drop="${esc(x.id)}" aria-label="Forget ${name(x)} on this device" title="Forget on this device"></button>`)).join("")
       + (cur?.id && !known ? li(cur.id, name(cur), true, `<button type="button" class="small" data-keep>Remember</button>`) : "")
       + (DEV ? li("test", "Test list", Boolean(cur?.test), "") : "")) || `<li class="none">No lists yet. Open one with its password.</li>`;
+    $("#together").hidden = all.length + (part && !known ? 1 : 0) < 2;      // nothing to combine
+    for (const b of document.querySelectorAll("[data-use]")) b.checked = Boolean(uses()[b.dataset.use]);
   }
 
   // ---------------------------------------------------------------- Spotify
@@ -424,10 +464,11 @@ window.T2kLink = (() => {
   // ---------------------------------------------------------------- the settings
   async function unlock(password, keep) {
     const { id, key } = await shareKey(password), snap = await open(id, key);
-    const title = store.all().lists.find((x) => x.id === id)?.title || snap.title || "", list = toOwn(snap, title);
+    const title = store.all().lists.find((x) => x.id === id)?.title || snap.title || "", p = toPart(snap, title);
     cur = { id, key, title };
+    parts.set(id, p);
     keep ? store.add(cur) : store.setCur(null);
-    return list;
+    return build(p, others(id));
   }
   // The first screen for who has no list on this device yet. enter(list): it's open, Wrapped comes on screen. Without a password
   // the Top 2000 itself is there, and the settings open a list later.
@@ -465,8 +506,9 @@ window.T2kLink = (() => {
       if (t.dataset.open) return switchTo(t.dataset.open);
       if ("keep" in t.dataset) { store.add(cur); return drawLists(); }
       const x = store.all().lists.find((o) => o.id === t.dataset.drop);
-      if (x && confirm(`Forget “${x.title || "this list"}” on this device? You'll need its password again.`)) { store.drop(x.id); drawLists(); }
+      if (x && confirm(`Forget “${x.title || "this list"}” on this device? You'll need its password again.`)) { store.drop(x.id); drawLists(); if (Object.values(uses()).some(Boolean)) recombine(); }
     });
+    $("#together").addEventListener("change", (e) => { write(TOGETHER, { ...uses(), [e.target.dataset.use]: e.target.checked }); recombine(); });
     dlg.addEventListener("close", () => { $("#pw").value = ""; });
     $("#addBtn").addEventListener("click", () => { $("#addBtn").hidden = true; $("#addForm").hidden = false; $("#pw").focus(); });
     $("#addForm").addEventListener("submit", async (e) => {
