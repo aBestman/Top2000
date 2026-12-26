@@ -1,0 +1,130 @@
+# Working on Friends2000
+
+One page, no build step:
+```
+index.html            Wrapped, the Top 2000, your friends' list and Stats, as tabs; the password screen; settings      glass.css  how it looks
+js/lists.js           the lists and what can be asked about them (Engine.t2k): matching, labels, countries
+js/t2klist.js         the lists on screen, tabs, search     js/t2klink.js   settings: lists and Spotify
+js/t2kyou.js          Stats and Wrapped                     js/t2kembed.js  the player that nobody sees     js/t2kworld.js  the map
+js/t2khall.js         the hall of fame in Wrapped: the prizes (PRIZES in js/t2kyou.js) in a reel that goes sideways, a portrait (a golden record) to unveil on each panel with its song and list, all the winners on the last one; its looks for dev mode (t2k-hall)
+js/t2kcrew.js         your friends' names on a wheel that stops at who the page is about (Muzikale match, Smaken verschillen)
+js/t2kdev.js          dev mode in Wrapped: the one switch that takes it out (BUILDING), and "Kopieer alles"
+js/t2kapp.js          in the browser: the offer to install the app, on the first page of Wrapped
+js/t2krad.js          when what happens at the wheel in Wrapped (sound, words, movement), and the panel to change it in dev mode (t2k-wheel)
+lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kept by sw.js
+data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)
+sw.js                 opens without internet                tools/release.ps1  checks and raises the version
+tools/test.py         tests everything by itself (the checks are in tools/smoke.js)       tools/live.py  is it live, and all there?
+tools/slide.js        one page of Wrapped, quickly
+```
+It was split off from Scrobble Studio on 2026-12-23 and shares no code with it any more. It owns the Top 2000 data and the vote lists:
+Scrobble Studio has a copy of data/top2000.json and data/top2000_artists.json (its release takes over what changed here) and may read the
+lists from here, so keep their shape, or change it there too. A fix in the matching or the labels (js/lists.js) belongs in its
+js/engine-top2000.js as well. Two things they share because both
+are at abestman.github.io: the browser's storage (that's why remembered lists and Spotify kept working; keys start with `friends2000-` or
+`t2k-`, Scrobble Studio's with `ss-`) and the caches (ours start with `top2000-`). Never touch the others.
+
+## Testing
+Needs Python and Chrome or Edge, nothing to install. It has its own server, empty browsers without a window and made-up voters ("Fruit2000"), and
+everything outside this PC is answered there: nothing is sent to Spotify, and what's kept in your own browser isn't touched.
+```
+py -I tools/test.py                    everything: every page of Wrapped for six voters, on a phone, a small phone and desktop, with and without
+                                       Spotify, the images to share, the lists, search, settings, the password screen, offline (about a minute)
+py -I tools/test.py wrapped lists      only these (--list: all of them)
+py -I tools/test.py --own              with data/own-test.json instead of the made-up voters
+py -I tools/test.py speed              how fast it is, on a slowed-down processor
+```
+**Did a change move anything it shouldn't?** Make pictures before and after, and let it say which pages look different:
+```
+py -I tools/test.py --shots C:/temp/before      (before the change)
+py -I tools/test.py --shots C:/temp/after --against C:/temp/before
+```
+Pictures are the same every time: no animations and the same "chance" for every voter. A new kind of page needs a number in `ORDER`
+(js/t2kyou.js), or the test says so; a new check goes in tools/smoke.js, a new made-up voter in `made_up()` in tools/test.py.
+
+## Release
+1. Look at every page that changed at 412 × 915.
+2. `powershell -File tools\release.ps1`: the checks, the whole test, and only then a new version (`-Check`: only the quick checks; `-NoTest`: when the test has just been run).
+3. Commit, push `main`, then `py -I tools/live.py`: waits until it's live and compares every file.
+4. Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
+
+## The lists
+A list is `{ v, cipher, iv, data }` in `lists/<id>.json`: songs with who voted in which year, Top 2000 facts and Spotify and Apple links, encrypted with a
+password. One PBKDF2-SHA256 step (600k, fixed salt) gives 64 bytes: a hash of the first half is the file name, the second half the AES-GCM
+key. So **each password opens its own list**, and the file names give nothing away. `shareKey()` in the tools' page/shares.js and in js/t2klink.js must stay the same, salt included. Taking a list offline = removing its file.
+For testing: `py -I top2000-tools/test_site.py` (in the ScrobblerStudio folder, or "friends2000" in its launch.json) shows this folder at http://localhost:8771/,
+with a pretend Spotify link, so the covers, the mosaic and the wheel are there; nothing is ever sent to Spotify. It reads `data/own-test.json` (localhost only, in .gitignore, **never commit it**: it has names and votes in it):
+`{ name, people: [names], lists: [{ who, year, tracks: [[artist, title], ...] }] }`.
+- Where artists come from (`data/top2000_artists.json`, made with `top2000-tools/artist_origins.py`): `{ source, countries: { code: [Dutch
+  name, English name] }, artists: [[name,
+  person 0/1, country, place, place's country, lat, lon, "formed" | "born" | "based", MusicBrainz id]], by: { "artist as in
+  top2000.json": [index in artists] } }`; a duet has more than one. Wrapped's map counts this year's votes per country with `Engine.t2k.countries(artist)`. Artists that only got votes and never were in the Top 2000 are NOT in it (that
+  would show the votes): those are in `votes-db/artist_origins.json`, outside this repository.
+
+## Going live for real, without dev mode
+Dev mode is still there for everybody (the small switch at the bottom left). To take it out:
+1. "Kopieer alles" on the phone where everything was set, and put it in the code: `snelheid` in LOCKED and `autoplay` in AUTO (js/t2kyou.js; `slot` has both: `pace` is
+   the speed as a factor, so 5 + 2 × log2(pace), and `wait` the autoplay), `rad` in SET (js/t2krad.js), `galerij` in LOOKS (the first one counts) and SLIDES (js/t2khall.js), `landing` in `landing` and `yearly` (js/t2kyou.js).
+2. Look at it on localhost with `?dev=0`: that's Wrapped without dev mode, and without what's kept on the device.
+3. `BUILDING = false` in js/t2kdev.js, and a release. On localhost `?dev=1` brings the controls back.
+`tools/test.py real` checks it both before and after. The other checks use the controls, so they open the page with `?dev=1`.
+
+## The page
+- **The look**: glass.css (rules at the top), for the whole page.
+  Long lists go in groups of 50 with `content-visibility` on the group: per row it scrolled much slower.
+- **Broadcast hours** (`hours` in data/top2000.json, per edition): `last` = the last hour on air (Dutch time), `from` =
+  the first position of each hour, one hour back each time. Read from the headings on nporadio2.nl/top2000 (2021-2026;
+  25 Dec 00:00 to 31 Dec 24:00, 168 hours each; NPO has none for 2020 and 2010). They come along when the Top 2000 tools read the list from nporadio2.nl; NPO's spreadsheet doesn't have them. Shown unless turned off in Settings (`t2k-broadcast`).
+- **The song on air** (`playing` in js/t2klist.js) is worked out from the list, not read from NPO (their site can't be read from another website): the hour,
+  the order in it and `seconds` in data/top2000.json (per edition: the length of #1, #2, …; written by `song_lengths.py <year>` of the yearly tools; without it every song counts the same).
+  With a Raspberry Pi (or another computer that's always on) it's the real song: `pi/radio2.py` reads Radio 2's public home page when somebody asks
+  (at most every 20 seconds, only 25-31 December) and passes on title, artist and start. `RADIO` in js/t2klist.js is its address (empty: only the
+  estimate; sw.js has the same one); no answer for 90 seconds and it's the estimate again. Installing: pi/radio2.service and pi/README.md.
+- **Live button** (index.html) goes to that song and only shows during the broadcast. On localhost it's pretended to be 28 Dec 14:30;
+  `?now=2026-12-30T08:15` = another moment, `?now=real` = the real time. Anywhere else it's always the real time.
+- **Two lists** (index.html): tabs at the bottom or swiping; `?list=own` is your own list, made by `Engine.t2k.own()` in
+  the same shape as the Top 2000 (most votes first; the edition of a year counts all votes up to that year). It
+  opens the encrypted lists (js/t2klink.js).
+  With none remembered it reads `data/own-test.json`, only on localhost: `{ name, people: [names], him: { name: "hem", "haar" or "hen" } (may be left out), lists: [{ who, year, tracks: [[artist, title], ...] }] }`, with the
+  names of voters in it. **Never commit that file** (the repo is public; it's in .gitignore). Without it there are no tabs.
+- **Radio 2 in the app** (js/t2kradio.js; `#tune`, next to Live, only during the broadcast): NPO's public stream in an `<audio>`, also with the screen off. While it's on, Wrapped makes no sound; a song on
+  Spotify stops it. No public address opens the app NPO Luister on Radio 2 (npo.nl's own files only name podcasts and events), and a page can't see what another app plays; that's why it plays here.
+- **The player** (js/t2kmini.js, `#mini`): opened by the headphones, on the lists and Stats (small and playing: `#tunePause` next to it); low, so the list scrolls on above it (`--mini`: its height). `airHours()` and `top()` in js/t2klist.js are about the Top 2000 whatever list is on screen. Covers:
+  `data/top2000_covers.json`, per edition by place (`covers.py <year>` of the yearly tools); Deezer's public pictures.
+  Its Spotify button only shows the song (`view` in js/t2klink.js): a link to a song starts playing in their app, one to an album doesn't.
+- **Last.fm** (Settings; `t2k-fm` = `{ sk, name, sent, last, done, queue }`): what you hear with that button, by Last.fm's rule (half the song or 4 minutes; `spans` = when the player really moved on), only with a
+  song Radio 2 named, or one between two of those: the order is fixed (`played()` in js/t2klist.js). Their page is late at times, so `t2k-fm-heard` keeps when there was sound for an hour. The Pi signs (`/fm`, `/fm/link`, `/fm/now`, `/fm/scrobble`), with the key and secret in its `/etc/radio2.env`; the session key is only on the device. What fails waits in `queue`.
+  Test: `py -I tools/test.py radio`.
+- **Great Escape and Last Call**: predicted, not counted. `data/top2000_flags.json`, per edition by place, made by `forecast.py` of the yearly tools from earlier editions only: a chance of 50% or more to
+  drop out next time = `last`; still there after that = `escape`. After a new edition: run it again.
+- **Hearts** (the Top 2000): `t2k-likes`, by artist and title, on the device only. `liked` is in `LABEL`, so the badges' filter and the address know it.
+- **Notifications** (Settings; js/t2kring.js, the end of sw.js, `Plan` and below in pi/radio2.py; `t2k-ring` = `{ on, minutes, who, sent }`; `who` = names from any list on the device, without it: you): Web Push. The Pi makes its own key, gets the push address of a phone
+  with the places of the votes and the minutes (no names), and works out from the song on air, the order and the lengths when each is on. The message is empty; sw.js asks the Pi (`/due`) what
+  it's about, so the push service doesn't see it, and finds the names in the cache storage `friends2000-ring` that the page wrote. Compared with 25 December 2026: 90% within 2 minutes of the time asked for. Only shown until the broadcast is over. Test: `py -I tools/test.py ring`.
+- **Combine your lists** (Settings, with two or more lists on the device; `t2k-together` = `{ top, tale, own }`, all off by default): `build()` in js/t2klink.js.
+  The list of the friends' tab then has `top` (who voted, in the Top 2000: `crowd()` in js/t2klist.js) and `tale` (Wrapped and Stats). `merge()` goes by name:
+  names are unique in the tools, so the same name is the same person, and a round (person and year) that's in two lists counts once.
+- **Stats and Wrapped** (js/t2kyou.js; Wrapped is called `story` in the code and the address, and is all in Dutch: `num()` and `telt()` instead of `fmt()` and `many()`. The cover asks who you are (`asks()`, a few versions to choose from: `WAYS`) and then which year (every year you voted in, also those that are not in the list: `own.more`; nobody else is in those (`apart`), so the pages about the group are left out); if there is music, `loud` tells you to turn the sound on. After that comes `calendar()`, the days of the year in one column that `roll()` moves to the week of the Top 2000, with the song `OPEN`. With Spotify linked the first cards are `walled()`, one stage that stays put (`.pair`): the covers of this year's votes, popping up one by one (`popUp()`), and a second later on the same page which of them made the list (`mosaic()`, `sift()`), then those as a wheel that turns for a few seconds with what the whole country chose (`chose()`; until it stopped a swipe does not go on, `spinning()`) and stops at your biggest climber, your highest new one (if any) and the one that fell the most (`wheel()`; `wheelAt()` draws it at any moment; a swipe to the side there gives the whole list, `sideways()`, and the bubble `.call` asks for it); without it the cards "Stemmen", "In de lift" and "Bergafwaarts" (`flat`). The addresses of the covers are kept in `t2k-spotify-covers`): two tabs about one voter of the own list. Speeds: one for all of Wrapped (`t2k-tempo`) and one per page by its name on top of that (`t2k-tempos`, `kindOf()`); "Kopieer snelheden" on the cover copies them, to put in `LOCKED`. Pages follow your finger and go on or back on a spring (`lean()`, `settle()`). A page with nothing to look at goes on by itself (`auto` on its card, ms), only if you came from the one before and touched nothing; the others give a sign after `URGE` ms (`urge()`: the arrow, or the wheel hops). `facts()` works everything out once; `STATS` (panes) and `STORY`
+  (pages) only show it, so something new is one entry there. With nothing in the address the page opens on Wrapped the first time (no list remembered yet) and on the Top 2000 after that; the lists say `list=t2k` or `list=own`. Who you are is kept on the device (`t2k-me`). Wrapped plays its songs in a player that nobody sees (js/t2kembed.js), for now with a link too (`INSTEAD`; false = in the Spotify app): whole songs with fades by the Web Playback SDK for who linked with Premium and the permission "streaming", otherwise samples of 30 seconds by the embedded player (never more than that on a phone; `HOW` in js/t2kyou.js says at the names what you hear and what to do), if the list came with Spotify's addresses (`t2k-story-sound` = "0": not) (which years count on which card: above `STORY`). `facts(who, year)` gives the list as it was in that year (only the votes up to then); Wrapped can show any year the voter voted in (`wrapped`), and someone who didn't vote in the latest year gets the cover, the calendar and a page (`skip`) with the way to an earlier year. Matches go by songs in common first, then by share; Wrapped's `pairs` only compare that year's lists. `picture()` draws a card as a 1080 × 1920 image to share; it reads the card itself, so a change in the design (glass.css) may need one there too. Wrapped shows the songs' covers
+  (`T2kLink.sleeve()`, never stored). On Stats, `votes()` draws the ring and its list (`FATES`: rising, new, back, unchanged, dropping, out, wildcard; `cut` = what's chosen), `about()` what unfolds under a song;
+  `lines()` puts buttons in lines that fill the width (the names here, the badges of both lists). Tabs in general: `ORDER`, `slide()` and `look()` in js/t2klist.js.
+- **The music of Wrapped** (js/t2kembed.js): for now Apple's 30-second clips (`SPOTIFY = false`), for whoever has a list that came with their
+  addresses (`p` of a song: the part of the address that differs, Apple's id of the song, its store unless that's NL; `clipAt()` in js/t2klink.js). They
+  come from the tools' music database (`vb.clips()`: the sure ones and those chosen by hand) when a list is made. `ahead()` gets the songs of the
+  Wrapped on screen; they're fetched after half a second, three at a time, and kept in memory only: gone at another name or year, with the sound off, or when you leave Wrapped.
+  Apple's terms: streaming only, to promote the song, with a credit; holding them in memory beforehand is stretching that. `SPOTIFY = true`
+  gives back the players of Spotify described above; a list without clips still uses those. Test: `py -I tools/test.py music`.
+- **The password screen** (`gate()` in js/t2klink.js, in Dutch): for who has no list on the device; then straight to Wrapped. "Alleen de Top 2000 bekijken"
+  goes on without one. To see it while building open the page at 127.0.0.1 instead of localhost (there the test list is always open).
+- **The original look** (share.js, with Stemmers and Vergelijk, Dutch and English) was taken out on 2026-12-23: it's in the first commit here, 4f9fe2a.
+- **Badges as a filter**: the button next to the search box (`drawSort()`), `{ label }` or `{ voter }` in `filter`, `?label=record` in the address.
+- **Spotify on index.html** (js/t2klink.js): one tap with the Client ID in that file (public by design, no
+  secret). Spotify allows the app's owner (needs Premium) + 5 people, added in the Dashboard under User Management; others can log
+  in but get a 403, and the page tells them. Or with their own Client ID. The Redirect URI is the page's own address. On DEV the Redirect URI is `http://127.0.0.1:<port>/`: Spotify refuses "localhost".
+  The play button in an opened song uses the address that came with your list, else the one in data/top2000_spotify.json (`spotify_links.py` of the
+  tools: only recordings proven by their album; `""` = not sure, then it opens Spotify's search, filled in), else looks the song
+  up (picky: no live version or remix unless that's asked for; remembered in `t2k-spotify-found`) and plays it on the open Spotify app: needs Premium and two more scopes, which logins of before don't have
+  ("Connect again"). The button beside the search, "Play songs when I tap them" (`t2k-play-open`, off by default), does the same for a song you tap; while it's on the lists have no play buttons. The song that's playing is a pill at the bottom with its position; its cover pauses and plays, its text = go there. Test only with a mocked fetch.
+- **"you tried so hard..."** (`tried()` in js/t2kyou.js): only for who voted for a song that was in the edition before and is out now; the one that was highest. The line below it (`course()`, `draws()`) is real at every year; the dives in between are for show. On localhost
+  everybody else gets the song in `SAMPLE`: that never happens on the website.
+- **Testing while building**: only the pages of Wrapped that changed, with the ones next to them, at phone size (412 × 915), with `tools/slide.js`. The complete check (`tools/test.py`) is for a release.
