@@ -100,6 +100,7 @@ const JOBS = {
     same("a badge filters, with the number it says", rows().length, n); ok("and is in the address", q("label") === "new");
     click('[data-has="new"]'); click("#sort"); await wait(60);
     ok("broadcast hours are there", $(".hour > h2 b"));
+    { const can = (e) => getComputedStyle(e).userSelect; ok("words on the page can't be selected, what you type can", can($(".song")) === "none" && can($("#title")) === "none" && can($("#q")) === "text"); }
     click("#gear"); ok("settings open", $("#settings").open); click("#hours"); await wait(80); ok("hours off: plain groups", !$(".hour") && rows().length === 2000); click("#hours"); await wait(80); ok("hours on again", $(".hour")); click("#closeSet");
     // live (on localhost it's always the 28th of December)
     ok("the live button", !$("#live").hidden); click("#live"); await wait(150); const h = $(".hour > h2.now");
