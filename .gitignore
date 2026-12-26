@@ -1,3 +1,5 @@
 # Votes with names in them, only for testing on this PC
 data/own-test.json
+# Every chance per song, made by forecast.py of the yearly tools: the app only needs the labels (top2000_flags.json)
+data/top2000_forecast.json
 __pycache__/

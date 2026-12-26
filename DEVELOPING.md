@@ -45,7 +45,7 @@ Pictures are the same every time: no animations and the same "chance" for every 
 ## Release
 1. Look at every page that changed at 412 × 915.
 2. `powershell -File tools\release.ps1`: the checks, the whole test, and only then a new version (`-Check`: only the quick checks; `-NoTest`: when the test has just been run).
-3. Commit, push `main`, then `py -I tools/live.py`: waits until it's live and compares every file.
+3. One commit per version, called `Friends2000 vNN` (the version number in it, everything that goes along in it), push `main`, then `py -I tools/live.py`: waits until it's live and compares every file.
 4. Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
 
 ## The lists
@@ -93,6 +93,7 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   and compares ten seconds at a time with Apple's clips of the next few songs. Found: that song is what the Pi answers, with about when it began (`heard: true`), until the page names it or a later one. Nothing is kept. Needs ffmpeg and numpy on the Pi (setup.sh).
 - **The player of the phone** (notification, lock screen; `state()` and `bar()` in js/t2kradio.js, `about()` in js/t2klist.js): place, up or down, song, artist and who voted; the bar is how far the song is, by the estimate. A web page can't add buttons of its own there.
   If the sound stops with the screen off: Android's battery setting of the browser has to be Unrestricted.
+  On trial (js/t2kcard.js): a drawn picture with the graph of the song in place of the cover. Off, unless a device opened the page once with `?card=all`, `line` or `tile`; `?card=off` ends it.
 - **The player** (js/t2kmini.js, `#mini`): opened by the headphones, on the lists and Stats (small and playing: `#tunePause` next to it); low, so the list scrolls on above it (`--mini`: its height). `airHours()` and `top()` in js/t2klist.js are about the Top 2000 whatever list is on screen. Covers:
   `data/top2000_covers.json`, per edition by place (`covers.py <year>` of the yearly tools); Deezer's public pictures.
   Its Spotify button only shows the song (`view` in js/t2klink.js): a link to a song starts playing in their app, one to an album doesn't.
@@ -120,7 +121,6 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   gives back the players of Spotify described above; a list without clips still uses those. Test: `py -I tools/test.py music`.
 - **The password screen** (`gate()` in js/t2klink.js, in Dutch): for who has no list on the device; then straight to Wrapped. "Alleen de Top 2000 bekijken"
   goes on without one. To see it while building open the page at 127.0.0.1 instead of localhost (there the test list is always open).
-- **The original look** (share.js, with Stemmers and Vergelijk, Dutch and English) was taken out on 2026-12-23: it's in the first commit here, 4f9fe2a.
 - **Badges as a filter**: the button next to the search box (`drawSort()`), `{ label }` or `{ voter }` in `filter`, `?label=record` in the address.
 - **Spotify on index.html** (js/t2klink.js): one tap with the Client ID in that file (public by design, no
   secret). Spotify allows the app's owner (needs Premium) + 5 people, added in the Dashboard under User Management; others can log

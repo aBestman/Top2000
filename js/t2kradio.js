@@ -50,6 +50,7 @@ window.T2kRadio = (() => {
     m.playbackState = wanted ? "playing" : "paused";
     bar();
     const { place, moved, by = [] } = cur?.about || {}, more = by.length > 3 ? [...by.slice(0, 2), `${by.length - 2} others`] : by;      // the place first: a long title is cut off
+    if (wanted && cur?.card) return void (m.metadata = new MediaMetadata({ title: cur.card.title, artist: cur.card.artist, album: "", artwork: [{ src: cur.card.src, sizes: "1000x1000", type: "image/jpeg" }] }));      // on trial (js/t2kcard.js)
     if (wanted) m.metadata = new MediaMetadata({ title: cur ? `${place ? `#${place}${moved ? ` ${moved}` : ""} · ` : ""}${cur.title}` : "NPO Radio 2", artist: cur ? [cur.artist, more.length && `♥ ${more.join(", ")}`].filter(Boolean).join(" · ") : "Top 2000", album: cur ? "Top 2000 · NPO Radio 2" : "", artwork: [cur?.cover ? { src: cur.cover, sizes: "500x500", type: "image/jpeg" } : { src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }] });
   }
   function bar() {                                              // how far the song is. Not known: nothing, as for any live stream
@@ -94,13 +95,18 @@ window.T2kRadio = (() => {
     if (s?.id === cur?.id) {
       if (!cur) return;
       const old = cur.about; cur.about = about;
-      if (wanted && String(old?.by) !== String(about?.by)) state(); else if (wanted && !(Math.abs(old?.from - about?.from) < 3000 && Math.abs(old?.to - about?.to) < 3000) && (old?.from || about?.from)) bar();
+      if (wanted && String(old?.by) !== String(about?.by)) { state(); paint(cur); } else if (wanted && !(Math.abs(old?.from - about?.from) < 3000 && Math.abs(old?.to - about?.to) < 3000) && (old?.from || about?.from)) bar();
       return;
     }
     cur = s && { id: s.id, title: s.t, artist: s.a, about };
     if (wanted) state();
     const mine = cur;
-    if (s && a) T2kMini.cover({ song: s, pos: s.p.at(-1), year: Engine.t2k.data().years.at(-1) }).then((url) => { if (url && cur === mine) { cur.cover = url; if (wanted) state(); } });
+    if (s && a) T2kMini.cover({ song: s, pos: s.p.at(-1), year: Engine.t2k.data().years.at(-1) }).then((url) => { if (cur !== mine) return; if (url) { cur.cover = url; if (wanted) state(); } mine.s = s; paint(mine); });
+  }
+  async function paint(mine) {                                  // the picture with the graph, if that's on (js/t2kcard.js)
+    if (!mine.s || !T2kCard.kind()) return;
+    const card = await T2kCard.make({ t: mine.s.t, a: mine.s.a, y: mine.s.y, p: mine.s.p }, Engine.t2k.data().years, mine.cover, mine.about?.by || []);
+    if (card && cur === mine) { mine.card = card; if (wanted) state(); }
   }
   function heardOf(list) { plays = list; tick(); count(); }     // from the Pi, every 20 seconds
 
