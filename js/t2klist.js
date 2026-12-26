@@ -476,30 +476,37 @@
   const lengthOf = (year, pos) => top().seconds?.[year]?.[pos - 1] || 235, atNight = (t) => Number(clock.format(t).slice(0, 2)) < 6;
   // The place that's on now, from the last song we know: the songs after it one by one, a little stretched or squeezed so that the hour ends
   // in time. Compared with 25 December 2026: right 87% of the time with their page a minute behind, 77% when it's stuck for 15 minutes.
-  function reached(l) {
+  function reached(l) {                                         // { pos, from, to }: with when it began and ends, in ms
     const h = airHours(l.year).find((x) => heard.pos >= x.from && heard.pos <= x.to), now = clockNow();
     if (!h || now > h.t + 39e5) return null;                    // the next hour is well on its way: by the list
-    let rest = 0, t = heard.from;
+    let rest = 0, from = heard.from;
     for (let p = h.from; p <= heard.pos; p++) rest += lengthOf(l.year, p);
     const pace = Math.min(1.25, Math.max(.92, (h.t + (atNight(h.t) ? 60 : 55.5) * 6e4 - heard.from) / 1000 / rest));
-    for (let p = heard.pos; p > h.from; p--) if (now < (t += lengthOf(l.year, p) * 1000 * pace)) return p;
-    return h.from;
+    for (let pos = heard.pos; pos > h.from; pos--) { const to = from + lengthOf(l.year, pos) * 1000 * pace; if (now < to) return { pos, from, to }; from = to; }
+    return { pos: h.from, from, to: from + lengthOf(l.year, h.from) * 1000 };
   }
   function playing(l) {
     const ids = top().byYear[top().years.indexOf(l.year)];
     if (heard && Date.now() < heard.until) {                    // counted on from the last song Radio 2 named: their own page can be minutes behind, or stuck
-      const pos = reached(l);
-      if (pos) return ids[pos - 1];
+      const r = reached(l);
+      if (r) return ids[r.pos - 1];
     }
     const h = airHours(l.year).find((x) => x.t === l.t), long = top().seconds?.[l.year], [from, to] = atNight(l.t) ? [1.5, 60] : [6, 55.5];
     const places = Array.from({ length: h.to - h.from + 1 }, (_, i) => h.to - i), len = (p) => long?.[p - 1] || 235;
     let left = Math.max(0, ((clockNow() - l.t) / 6e4 - from) / (to - from)) * places.reduce((n, p) => n + len(p), 0);
     return ids[(places.find((p) => (left -= len(p)) < 0) || h.from) - 1];
   }
+  // What the player of the phone shows with the song (js/t2kradio.js): its place, up or down, who voted for it, and when it began and ends.
+  function about(s, l) {
+    const L = top(), yi = L.years.indexOf(l.year), now = s.p[yi], was = s.p[yi - 1], own = lists().own, r = Date.now() < heard.until && reached(l);
+    return { place: fmt(now), moved: yi < 1 || was === now ? "" : was ? `${was > now ? "▲" : "▼"}${fmt(Math.abs(was - now))}` : s.p.slice(0, yi).some(Boolean) ? "Back" : "New",
+      by: ((own?.top || own)?.voters.get(s.id) || []).map((p) => p.name), ...(r && r.pos === now && { from: r.from, to: r.to }) };
+  }
   function onAir() {                                            // the button, the mark on the hour and on the song
     const l = airing(), mine = l && kind === "t2k", h = mine && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
     const li = mine && l.year === year ? $(`.song[data-id="${playing(l)}"]`) : null, was = $(".song.airs");
-    T2kRadio.song(l && heard && top().songs[playing(l)]); T2kMini.draw();
+    const s = l && heard && top().songs[playing(l)];
+    T2kRadio.song(s, s && about(s, l)); T2kMini.draw();
     $("#live").hidden = !mine; $("#tune").hidden = !l && !T2kRadio.on();
     if (was !== li) { was?.classList.remove("airs"); li?.classList.add("airs"); }
     if (old === h) return;

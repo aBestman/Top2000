@@ -89,6 +89,10 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   names of voters in it. **Never commit that file** (the repo is public; it's in .gitignore). Without it there are no tabs.
 - **Radio 2 in the app** (js/t2kradio.js; `#tune`, next to Live, only during the broadcast): NPO's public stream in an `<audio>`, also with the screen off. While it's on, Wrapped makes no sound; a song on
   Spotify stops it. No public address opens the app NPO Luister on Radio 2 (npo.nl's own files only name podcasts and events), and a page can't see what another app plays; that's why it plays here.
+- **What's on, by its sound** (`Ears` in pi/radio2.py): Radio 2's page was up to 24 minutes behind on 26 December 2026. While somebody has the app open (a question in the past two minutes) the Pi listens to the stream
+  and compares ten seconds at a time with Apple's clips of the next few songs. Found: that song is what the Pi answers, with about when it began (`heard: true`), until the page names it or a later one. Nothing is kept. Needs ffmpeg and numpy on the Pi (setup.sh).
+- **The player of the phone** (notification, lock screen; `state()` and `bar()` in js/t2kradio.js, `about()` in js/t2klist.js): place, up or down, song, artist and who voted; the bar is how far the song is, by the estimate. A web page can't add buttons of its own there.
+  If the sound stops with the screen off: Android's battery setting of the browser has to be Unrestricted.
 - **The player** (js/t2kmini.js, `#mini`): opened by the headphones, on the lists and Stats (small and playing: `#tunePause` next to it); low, so the list scrolls on above it (`--mini`: its height). `airHours()` and `top()` in js/t2klist.js are about the Top 2000 whatever list is on screen. Covers:
   `data/top2000_covers.json`, per edition by place (`covers.py <year>` of the yearly tools); Deezer's public pictures.
   Its Spotify button only shows the song (`view` in js/t2klink.js): a link to a song starts playing in their app, one to an album doesn't.

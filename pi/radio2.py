@@ -8,12 +8,16 @@
 # Kept, in the folder of the service: per phone that asked for it the address for its notifications, places in the Top 2000 and minutes. No
 # names. Nothing about who asks is written down. It also signs scrobbles for Last.fm (LASTFM_KEY and LASTFM_SECRET, from /etc/radio2.env) and
 # passes them on; whose they are is only on the phone. Needs only Python 3.7 or newer, and openssl for the notifications.
-import base64, gzip, hashlib, json, os, re, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
+# Radio 2's page can be ten minutes behind. So while somebody has the app open it also listens to the public stream, and knows a song by its
+# sound (Ears). Nothing of the sound is kept. For that: ffmpeg and numpy; without them it goes by the page alone.
+import base64, gzip, hashlib, json, os, re, shutil, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from urllib.parse import urlsplit
+try: import numpy as np                           # only for listening along; the rest works without it
+except ImportError: np = None
 
 PAGE, EVERY, PORT = "https://www.nporadio2.nl/", 20, int(sys.argv[1]) if len(sys.argv) > 1 else 8770
 SITE = "https://abestman.github.io/Top2000/"
@@ -55,7 +59,12 @@ def answer(every=EVERY):
                 song = max([look() for _ in range(2 if first else 1)] + ([song] if song else []), key=lambda s: s["from"])
                 read = time.monotonic()
             except Exception as e: print("not read:", type(e).__name__, e, flush=True)      # the page goes back to its estimate
-        return {"song": song, "age": round(time.monotonic() - read), "played": [played[k] for k in sorted(played)][-80:]} if song else {"song": None}
+        said = {"song": song, "age": round(time.monotonic() - read), "played": [played[k] for k in sorted(played)][-80:]} if song else {"song": None}
+    h = ears.last
+    if h and plan and time.time() - h[2] < 1200:    # heard, and the page hasn't got to it yet (the places only go down)
+        p = plan.find(song) if song else None
+        if not p or p[0] > h[0]: said.update(song={"title": plan.at[h[0]][0], "artist": plan.at[h[0]][1], "from": f"{datetime.fromtimestamp(h[1], DUTCH):%Y-%m-%d %H:%M:%S}"}, age=0, heard=True)
+    return said
 
 
 # ---------------------------------------------------------------- when a song will be on
@@ -117,6 +126,129 @@ def alike(a, b):                                    # 0 to 1: how many pairs of 
     for q in x:
         if q in rest: rest.remove(q); same += 1
     return 2 * same / n if n else 0
+
+
+# ---------------------------------------------------------------- listening along
+class Ears:
+    """Which song is on, by its sound. The order is known, so it only has to tell the next few songs apart: ten seconds of the radio at a time are
+    compared with Apple's clips (30 seconds) of each. What's compared: pairs of peaks, two tones and the time between them. The right song has dozens
+    to hundreds of those at the same distance in time, another one a handful. A clip is somewhere in the middle of the song; where usually, it
+    learns from the songs that Radio 2's page names later. So heard means that it's on, and about when it began. Counted on from there the app is right
+    about 85% of the time, however late the page is (without: 80% when that's 10 minutes, 76% at 25; replayed with 26 December 2026)."""
+    STREAM, RATE, SIZE, STEP, PIECE = "https://icecast.omroep.nl/radio2-bb-mp3", 8000, 1024, 256, 10
+    ENOUGH, TIMES, AHEAD, IDLE = 20, 4, 6, 120      # peaks in common, and so many times the second best; songs to look out for; seconds after the last question
+
+    def __init__(self):
+        self.last, self.asked, self.clips, self.page = None, 0.0, {}, None      # last: (place, when it began, when it was heard)
+        self.began, self.where = {}, []             # place -> when its clip began; the part of the song before the clip, of those we know
+
+    def able(self): return bool(np is not None and shutil.which("ffmpeg"))
+
+    def prints(self, x):                            # sound -> [(what, which step)]
+        n = (len(x) - self.SIZE) // self.STEP + 1
+        if n < 20: return []
+        view = np.lib.stride_tricks.sliding_window_view
+        X = np.log(np.abs(np.fft.rfft(view(x, self.SIZE)[::self.STEP] * np.hanning(self.SIZE), axis=1))[:, 8:400] + 1e-4)
+        high = view(view(np.pad(X, ((7, 7), (12, 12)), constant_values=-99), 15, axis=0).max(-1), 25, axis=1).max(-1)
+        t, f = np.nonzero((X >= high) & (X > X.mean() + .6 * X.std()))
+        top, out = list(zip(t.tolist(), f.tolist())), []
+        for i, (a, g) in enumerate(top):
+            k = 0
+            for b, h in top[i + 1:i + 40]:
+                if b - a < 2: continue
+                if b - a > 63 or k >= 6: break
+                if abs(h - g) < 90: out.append((g << 16 | h << 6 | b - a, a)); k += 1
+        return out
+
+    def sound(self, source): return ["nice", "-n", "10", "ffmpeg", "-nostdin", "-loglevel", "error", "-i", source, "-vn", "-ac", "1", "-ar", str(self.RATE), "-f", "s16le", "-"]
+
+    def decode(self, url): return subprocess.run(self.sound(url), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=40).stdout
+
+    def clip(self, title, artist, long):            # what to look for of one song (from up to three recordings of it), or {} when Apple hasn't got it
+        ask = urllib.parse.urlencode({"term": f"{artist} {title}", "country": "NL", "media": "music", "entity": "song", "limit": 25})
+        found, index = [], {}
+        for i, r in enumerate(json.loads(get("https://itunes.apple.com/search?" + ask, 2000000)).get("results", [])):
+            name, who, off, url = alike(title, str(r.get("trackName"))), alike(artist, str(r.get("artistName"))), abs((r.get("trackTimeMillis") or 0) / 1000 - long), str(r.get("previewUrl"))
+            if name > .5 and who > .3 and re.match(r"https://[\w.-]+\.apple\.com/", url): found.append((2 * name + who - min(off, 60) / 40 - i / 100, url))
+        best = max(found, default=(0,))[0]
+        for n, (_, url) in enumerate(sorted((x for x in found if x[0] > best - .6), reverse=True)[:3]):
+            for what, t in self.prints(np.frombuffer(self.decode(url), np.int16) / 32768): index.setdefault(what, []).append((n, t))
+        return index
+
+    def match(self, x):                             # -> (place, seconds into the clip) or None
+        votes, best = {}, {}
+        for what, t in self.prints(x):
+            for p, index in list(self.clips.items()):
+                for c, r in index.get(what, ()): votes[p, c, (r - t) // 3] = votes.get((p, c, (r - t) // 3), 0) + 1
+        for (p, c, at), n in votes.items():
+            n += votes.get((p, c, at + 1), 0)
+            if n > best.get(p, (0, 0))[0]: best[p] = (n, at * 3 * self.STEP / self.RATE)
+        first, second = (sorted(((n, p, at) for p, (n, at) in best.items()), reverse=True) + [(0, 0, 0)] * 2)[:2]
+        return first[1:] if first[0] >= self.ENOUGH and first[0] >= self.TIMES * second[0] else None
+
+    def known(self):                                # (place, when it began) of the newest song we're sure of, or None
+        return min([x for x in (self.last and self.last[:2], self.page) if x and time.time() - x[1] < 3600], default=None)
+
+    def next(self, now):                            # the places to look out for, the most likely first
+        k = self.known()
+        if k:                                       # those that may be on by now: the page can be far behind
+            t, near = k[1], []
+            for p in range(k[0], 0, -1):
+                if plan.hour(p) != plan.hour(k[0]): t = max(t, plan.usual(p))
+                if t > now + 400 and len(near) >= self.AHEAD: break
+                if t + plan.long(p) > now - 900: near.append(p)
+                t += plan.long(p)
+            return [p for p in near if p in plan.at][:3 * self.AHEAD]
+        return sorted((p for h in plan.hours if -900 < now - h[0] < 5400 for p in range(h[1], h[2] + 1) if p in plan.at and abs(plan.usual(p) - now) < 1200), key=lambda p: abs(plan.usual(p) + 120 - now))[:2 * self.AHEAD]
+
+    def heard(self, p, into, start):                # start: when this piece began
+        if self.last and p >= self.last[0]: return self.last[0] == p and setattr(self, "last", (p, self.last[1], time.time()))
+        long = plan.long(p)
+        self.began[p] = start - into
+        at = start - into - self.usual() * long
+        self.last = (p, max(start - into - max(0, long - 30), min(start - max(0, into), at)), time.time())      # it has to have been on by now, and not be over
+
+    def usual(self): return sorted(self.where)[len(self.where) // 2] if len(self.where) > 4 else .35
+
+    def learn(self):                                # songs we heard that the page has now
+        for s in list(played.values()) if self.began else ():
+            f = plan.find(s)
+            if f and f[0] in self.began:
+                part = (self.began.pop(f[0]) - f[1]) / plan.long(f[0])
+                if 0 <= part < 1: self.where = self.where[-40:] + [part]
+
+    def listen(self):
+        many, named = self.PIECE * self.RATE * 2, None
+        while True:
+            if not (plan and on_air() and time.time() - self.asked < self.IDLE): time.sleep(2); continue
+            run = subprocess.Popen(self.sound(self.STREAM), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            try:
+                while time.time() - self.asked < self.IDLE:
+                    piece = run.stdout.read(many)
+                    if len(piece) < many: time.sleep(5); break
+                    now = time.time()
+                    if song and song != named:
+                        named, self.page = song, plan.find(song)
+                        self.learn()
+                    hit = self.match(np.frombuffer(piece, np.int16) / 32768)
+                    if hit: self.heard(*hit, now - self.PIECE)
+                    look = self.next(now)
+                    self.clips = {p: c for p, c in self.clips.items() if p in look}
+                    new = next((p for p in look if p not in self.clips), None)
+                    if new is not None:             # one at a time
+                        self.clips[new] = {}
+                        try: self.clips[new] = self.clip(*plan.at[new], plan.long(new))
+                        except (OSError, ValueError, subprocess.SubprocessError) as e: print("no clip:", type(e).__name__, flush=True)
+            finally: run.kill(); run.wait(); run.stdout.close()
+
+    def keep(self):
+        while self.able():
+            try: self.listen()
+            except Exception as e: print("listening:", type(e).__name__, e, flush=True)
+            time.sleep(30)
+
+
+ears = Ears()
 
 
 # ---------------------------------------------------------------- notifications (Web Push, without anything in the message itself:
@@ -294,7 +426,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        self.say(answer() if path == "/" else {"key": public} if path == "/key" and public and plan else {"key": FM_KEY} if path == "/fm" and FM_KEY and FM_SECRET else {})
+        if path == "/": ears.asked = time.time()    # somebody has the app open
+        self.say(answer() if path == "/" else ({"ears": "yes"} if ears.able() else {}) if path == "/ears" else {"key": public} if path == "/key" and public and plan else {"key": FM_KEY} if path == "/fm" and FM_KEY and FM_SECRET else {})
 
     def do_POST(self):
         path, n = self.path.split("?")[0], self.headers.get("Content-Length") or ""
@@ -327,7 +460,7 @@ if __name__ == "__main__":
         print(f"radio2 on http://127.0.0.1:{PORT} until {END:%d-%m-%Y %H:%M}", flush=True)
         prepare()
         server = Server(("127.0.0.1", PORT), Handler)
-        for work, given in ((stop_at_end, (server,)), (watch, ())): threading.Thread(target=work, args=given, daemon=True).start()
+        for work, given in ((stop_at_end, (server,)), (watch, ()), (ears.keep, ())): threading.Thread(target=work, args=given, daemon=True).start()
         server.serve_forever()
     for name in ("phones.json", "phones.new", "key.pem"):      # nobody's address is kept longer than needed
         if (KEEP / name).exists(): (KEEP / name).unlink()

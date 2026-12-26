@@ -48,7 +48,13 @@ window.T2kRadio = (() => {
     const m = navigator.mediaSession;
     if (!m || !window.MediaMetadata || (!wanted && !a)) return;
     m.playbackState = wanted ? "playing" : "paused";
-    if (wanted) m.metadata = new MediaMetadata({ title: cur?.title || "NPO Radio 2", artist: cur?.artist || "Top 2000", album: cur ? "Top 2000 · NPO Radio 2" : "", artwork: [cur?.cover ? { src: cur.cover, sizes: "500x500", type: "image/jpeg" } : { src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }] });
+    bar();
+    const { place, moved, by = [] } = cur?.about || {}, more = by.length > 3 ? [...by.slice(0, 2), `${by.length - 2} others`] : by;      // the place first: a long title is cut off
+    if (wanted) m.metadata = new MediaMetadata({ title: cur ? `${place ? `#${place}${moved ? ` ${moved}` : ""} · ` : ""}${cur.title}` : "NPO Radio 2", artist: cur ? [cur.artist, more.length && `♥ ${more.join(", ")}`].filter(Boolean).join(" · ") : "Top 2000", album: cur ? "Top 2000 · NPO Radio 2" : "", artwork: [cur?.cover ? { src: cur.cover, sizes: "500x500", type: "image/jpeg" } : { src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }] });
+  }
+  function bar() {                                              // how far the song is. Not known: nothing, as for any live stream
+    const { from, to } = (wanted && cur?.about) || {}, long = (to - from) / 1000;
+    try { navigator.mediaSession.setPositionState(long > 0 ? { duration: long, position: Math.max(0, Math.min(long, (hooks.clock() - from) / 1000)), playbackRate: 1 } : undefined); } catch {}
   }
   function draw() {
     const b = $("#tune"), what = wanted ? "Radio 2 is on: open the player" : "Listen to Radio 2";
@@ -84,9 +90,14 @@ window.T2kRadio = (() => {
     write(KEY, { ...fm, done: [...done, ...more.map(name)].slice(-60), queue: [...(fm.queue || []), ...more.map((s) => ({ artist: s.artist, track: s.title, long: s.long, at: Math.floor(s.from / 1000) }))].slice(-200) });
     flush();
   }
-  function song(s) {                                            // on air now, or null: for the lock screen, and "listening now" on Last.fm
-    if (s?.id === cur?.id) return;
-    cur = s && { id: s.id, title: s.t, artist: s.a };
+  function song(s, about) {                                     // on air now, or null: for the lock screen, and "listening now" on Last.fm. about: js/t2klist.js
+    if (s?.id === cur?.id) {
+      if (!cur) return;
+      const old = cur.about; cur.about = about;
+      if (wanted && String(old?.by) !== String(about?.by)) state(); else if (wanted && !(Math.abs(old?.from - about?.from) < 3000 && Math.abs(old?.to - about?.to) < 3000) && (old?.from || about?.from)) bar();
+      return;
+    }
+    cur = s && { id: s.id, title: s.t, artist: s.a, about };
     if (wanted) state();
     const mine = cur;
     if (s && a) T2kMini.cover({ song: s, pos: s.p.at(-1), year: Engine.t2k.data().years.at(-1) }).then((url) => { if (url && cur === mine) { cur.cover = url; if (wanted) state(); } });

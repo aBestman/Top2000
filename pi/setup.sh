@@ -10,6 +10,12 @@ curl -fsS -o "$new/radio2.py" "$from/radio2.py"
 curl -fsS -o "$new/radio2.service" "$from/radio2.service"
 python3 -m py_compile "$new/radio2.py"
 
+# To hear which song is on: ffmpeg (makes sound out of the stream) and numpy. Without them it goes by Radio 2's page alone.
+if ! command -v ffmpeg > /dev/null || ! python3 -c 'import numpy' 2> /dev/null; then
+  echo "Installing ffmpeg and numpy (once, a few minutes)..."
+  { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg python3-numpy > /dev/null; } || echo "That didn't work: it goes on without listening along."
+fi
+
 if [ ! -s "$env" ]; then
   echo "Your Last.fm API account: https://www.last.fm/api/accounts (or make one: https://www.last.fm/api/account/create)"
   while :; do
@@ -36,5 +42,6 @@ for _ in $(seq 20); do
 done
 say() { if curl -s "http://127.0.0.1:8770/$2" | grep -q "\"$3\": *[\"{]"; then echo "  $1: yes"; else echo "  $1: NO"; fi; }
 say "Song on air   " "" song
+say "Listening along" ears ears
 say "Notifications " key key
 say "Scrobbling    " fm key
