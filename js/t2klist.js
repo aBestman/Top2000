@@ -117,7 +117,6 @@
   // ---------------------------------------------------------------- a song opened: its position in every edition
   let opened = null;                                            // song id; one at a time
   const SIDE = 12, TALL = { H: 190, TOP: 36, LOW: 138, AXIS: 164, up: 13, down: 21, year: 19 };   // the margin; the chart's height, the band of the line, the axis, and how far the texts are from their marks
-  const FLAT = { H: 110, TOP: 29, LOW: 68, AXIS: 90, up: 11, down: 18, year: 16 };                  // in the player
   // Highest position on top, so up is better. A year without the song breaks the line.
   function chart(s, w, L, { H, TOP, LOW, AXIS, up, down, year } = TALL) {
     const T = L, n = T.years.length, x = (i) => SIDE + (i / Math.max(n - 1, 1)) * (w - 2 * SIDE);
@@ -193,6 +192,7 @@
     else setTimeout(() => { if (!li.classList.contains("on")) more.remove(); }, 250);
   }
   $("#songs").addEventListener("click", (e) => {
+    if (e.target.closest("#mini")) return;                      // the player has its own (js/t2kmini.js)
     const go = e.target.closest("[data-go]");
     if (go) return goTo(Number(go.closest(".song").dataset.id), Number(go.dataset.go));
     const nl = e.target.closest("[data-top]");
@@ -446,7 +446,7 @@
     }
     return all.sort((a, b) => a.from - b.from).map((s, i) => ({ ...s, to: Math.min(all[i + 1]?.from ?? Infinity, s.from + s.long * 1000) + 45000 }));      // (the stream is some seconds behind)
   }
-  let soon = 0;
+  let soon = 0, ahead = 0;                                      // ahead: songs further than the real one, only with the button on localhost
   async function listen() {
     const l = T && airing();
     if (!radio || !l || (document.hidden && !T2kRadio.on()) || (shift && radio === RADIO) || (deaf > 2 && deaf++ % 6)) return;      // no answer three times: every two minutes
@@ -497,8 +497,9 @@
     for (let pos = heard.pos; pos > h.from; pos--) { const to = from + lengthOf(l.year, pos) * 1000 * pace + TALK; if (now < to) return { pos }; from = to; }
     return { pos: h.from };
   }
-  function playing(l) {
+  function playing(l, real) {
     const ids = top().byYear[top().years.indexOf(l.year)];
+    if (ahead && !real) { const p = ids.indexOf(playing(l, true)); return ids[Math.max(0, p - ahead)]; }
     if (heard && Date.now() < heard.until) {                    // counted on from the last song Radio 2 named: their own page can be minutes behind, or stuck
       const r = reached(l);
       if (r) return ids[r.pos - 1];
@@ -515,18 +516,29 @@
       by: ((own?.top || own)?.voters.get(s.id) || []).map((p) => p.name),
       icons: Engine.t2k.labels(s, yi, L).filter((k) => LABEL[k] && k !== type).map((k) => NUM[k] || LABEL[k][2]), next: next && { t: next.t, a: next.a } };
   }
-  function onAir() {                                            // the button, the mark on the hour and on the song
-    const l = airing(), mine = l && kind === "t2k", h = mine && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
-    const li = mine && l.year === year ? $(`.song[data-id="${playing(l)}"]`) : null, was = $(".song.airs");
-    const s = l && heard && top().songs[playing(l)];
-    T2kRadio.song(s, s && about(s, l)); T2kMini.draw();
-    $("#live").hidden = !mine; $("#tune").hidden = !l && !T2kRadio.on();
-    if (was !== li) { was?.classList.remove("airs"); li?.classList.add("airs"); }
+  function onAir(fresh) {                                       // the mark on the hour, and the player in the place of the song. fresh: the list was just drawn
+    const l = airing(), mine = l && here() === "t2k", h = mine && $(`.hour[data-t="${l.t}"] > h2`), old = $(".hour > h2.now");
+    const li = mine && l.year === year ? $(`.song[data-id="${playing(l)}"]`) : null, was = $(".song.airs"), on = T2kRadio.on();
+    const s = l && heard && top().songs[playing(l, true)];
+    T2kRadio.song(s, s && about(s, l));
+    const put = () => {
+      if (was !== li) { was?.classList.remove("airs"); li?.classList.add("airs"); }
+      T2kMini.put(li, { live: Boolean(mine), on, page: view !== "story" });
+    };
+    if (was === li || fresh === true) put();
+    else if (was && li && T2kMini.seen()) {                     // the next song, while you look at it: the player climbs to it
+      const top = was.getBoundingClientRect().top, climb = T2kMini.climb(was, li, middle);
+      put();
+      if (climb) { if (opened === Number(was.dataset.id)) expand(was); climb(); } else hold(li, top);
+      if (!climb && !calm()) was.animate([{ opacity: 0, scale: ".97", filter: "blur(6px)" }, { opacity: 1, scale: "1", filter: "blur(0)" }], { duration: 420, easing: "cubic-bezier(.2, .8, .3, 1)" });
+    } else inPlace(put);
+    if (was && was !== li && opened === Number(was.dataset.id)) expand(was);
     if (old === h) return;
     if (old) { old.classList.remove("now"); old.querySelector("em").remove(); }
     if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", `<em><a href="https://www.nporadio2.nl/gedraaid" target="_blank" rel="noopener" title="What Radio 2 has played">On air<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8 8 2M3.5 2H8v4.5"/></svg></a></em>`); }
   }
   setInterval(() => { if (T) onAir(); }, 15000);
+  const middle = (li) => Math.max($("#bar").getBoundingClientRect().bottom + ($(".hour > h2.now")?.offsetHeight || 42) + 34, (innerHeight - li.offsetHeight) / 2);      // the top of the player there, under the heading of its hour
   // From a notification (sw.js): to the song that's on.
   async function live() {
     if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
@@ -535,7 +547,14 @@
     if (here() === "t2k") $("#live").click();
   }
   navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "live" && T) live(); });
-  if (location.hostname === "localhost") window.T2kRadioTest = { clock: clockNow, poll: listen };      // for tools/smoke.js
+  if (location.hostname === "localhost") window.T2kRadioTest = { clock: clockNow, poll: listen, forget: () => (heard = null) };      // for tools/smoke.js
+  // Only on localhost (not with ?dev=0): go to the next song by hand, to see how the player does it, and at a quarter of the speed.
+  if (location.hostname === "localhost" && new URLSearchParams(location.search).get("dev") !== "0") {
+    document.body.insertAdjacentHTML("beforeend", `<div class="trial"><button type="button">Next song</button><button type="button" aria-pressed="false">Slow</button></div>`);
+    const [next, slow] = document.querySelectorAll(".trial button");
+    next.addEventListener("click", () => { ahead++; if (T) onAir(); });
+    slow.addEventListener("click", () => { const on = slow.getAttribute("aria-pressed") !== "true"; slow.setAttribute("aria-pressed", on); T2kMini.pace(on ? 0.25 : 1); });
+  }
   setInterval(listen, 20000); setTimeout(listen, 1500);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { onAir(); listen(); } });
   $("#live").addEventListener("click", () => {
@@ -546,7 +565,7 @@
     filter = null; artist = null; opened = null; timed = true;
     localStorage.setItem(HOURS, "1");
     draw();
-    const li = $(".song.airs"), tall = li.offsetHeight, top = Math.max($("#bar").getBoundingClientRect().bottom + 76, (innerHeight - tall) / 2);   // in the middle, under the heading of its hour
+    const li = $(".song.airs"), top = middle(li);
     scrollBy(0, li.getBoundingClientRect().top - top);
     hold(li, top);
   });
@@ -582,8 +601,9 @@
     } else for (let i = 0; i < ids.length; i += 50) html += `<ol class="group" start="${i + 1}">${ids.slice(i, i + 50).map((id) => row(id, yi, ci)).join("")}</ol>`;
     if (a && a.gone.length) html += `<h2 class="part">Out since ${since}</h2><ol class="group">${a.gone.map((id) => row(id, yi, ci)).join("")}</ol>`;
     if (f && f.not.length) html += `${!("song" in filter) ? `<h2 class="part">Not in the ${year} list <span>${f.not.length}</span></h2>` : ""}<ol class="group">${f.not.map((id) => absent(id, yi)).join("")}</ol>`;
+    T2kMini.home();                                             // it's in the list: out before that is thrown away
     $("#songs").innerHTML = html;
-    onAir();
+    onAir(true);
     $("#found").hidden = !f;
     $("#found").innerHTML = f ? f.head : "";
     document.body.classList.toggle("filtered", Boolean(f));
@@ -931,7 +951,7 @@
       return liked(T.songs[like.closest(".song").dataset.id]);
     }
     const b = e.target.closest("[data-label]");
-    if (!b) return;
+    if (!b || b.closest("#mini")) return;
     const [name] = LABEL[b.dataset.label], li = b.closest(".song"), top = li.getBoundingClientRect().top;
     const on = $("#songs").classList.toggle("named");
     localStorage.setItem(NAMES, on ? "1" : "0");
@@ -984,6 +1004,7 @@
     $("#extra").hidden = !v;
     mark();
     if (!v) return;
+    onAir();
     const from = T2kYou.show(v, { lists: () => { const l = lists(); return { ...l, own: l.own?.tale || l.own }; }, open: fromTale, say });
     document.title = `${v === "you" ? "Stats" : "Wrapped"} · Friends2000`;
     history.replaceState(history.state, "", `${location.pathname}?list=${v}`);
@@ -1041,7 +1062,7 @@
     const li = k === kind && opened === id && $(`.song.on[data-id="${id}"]`);
     if (li) {                                                   // open already: closes again, or back to it when it's off screen
       const r = li.getBoundingClientRect();
-      if (r.bottom < $("#bar").getBoundingClientRect().bottom || r.top > innerHeight - 80 - (document.body.classList.contains("tuned") ? $("#mini").offsetHeight : 0)) return glide(id, place());
+      if (r.bottom < $("#bar").getBoundingClientRect().bottom || r.top > innerHeight - 80 - (document.body.classList.contains("tuned") ? 68 : 0)) return glide(id, place());
       opened = null;
       return fold(li);
     }
@@ -1185,20 +1206,21 @@
     if (list) offer(list);
     const v = asked();
     readAddress();
-    if (v) { keep(); look(v); } else { document.body.classList.remove("view"); thumb.style.transition = "none"; mark(); draw(); }      // a list is drawn when you go there
-    T2kRadio.start({ pi: radio, clock: clockNow, over: () => { const hs = airHours(Engine.t2k.data().years.at(-1)); return !hs || clockNow() > hs[0].t + 36e5; }, poll: listen, draw: () => T && onAir(), say });
     const inTop = async (f) => { if (here() !== "t2k") await slide("t2k"); if (here() === "t2k") f(); };
-    T2kMini.start({ liked: (s) => likes.has(likeKey(s)), like: liked,
+    T2kMini.start({ top: () => under() - 10, foot: () => (tabs.hidden ? innerHeight : tabs.getBoundingClientRect().top),
+      liked: (s) => likes.has(likeKey(s)), like: liked,
       label: (k) => say(LABEL[k][0], LABEL[k][1].replace("the edition before", top().years.at(-2)).replace("250", top().jump)),
-      go: (id) => visit("t2k", id), artist: (k) => inTop(() => openArtist(k)), voter: (n) => inTop(() => { filter = null; showVoter(n); }),
+      go: (id) => { if (filter || artist) visit("t2k", id); }, live, artist: (k) => inTop(() => openArtist(k)), voter: (n) => inTop(() => { filter = null; showVoter(n); }),
       song() {
         const l = airing();
         if (!l) return null;
         const L = top(), yi = L.years.indexOf(l.year), s = L.songs[playing(l)], own = lists().own, keys = Engine.t2k.who(s.a), names = Engine.t2k.artists(L), c = change(s, yi, yi - 1, L.years), labels = Engine.t2k.labels(s, yi, L).filter((k) => LABEL[k] && k !== c.type);
-        return { song: s, pos: s.p[yi], year: l.year, change: c.html, plot: (el, text) => plotIn(el, text, s, L, FLAT), html: `<h2><button type="button" class="to" title="To the song in the list">${esc(s.t)}</button></h2>
+        return { song: s, pos: s.p[yi], year: l.year, change: c.html, plot: (el, text) => plotIn(el, text, s, L), html: `<h2><button type="button" class="to" title="To the song in the list">${esc(s.t)}</button></h2>
           <div class="by">${keys.map((k) => `<button type="button" class="bubble" data-artist="${esc(k)}">${esc(keys.length > 1 ? names.get(k).name : s.a)}</button>`).join(" ")}${s.y ? `<span>${s.y}</span>` : ""}${labels.map((k) => `<button type="button" class="label" data-label="${k}">${icon(LABEL[k][2])}<span>${LABEL[k][0]}</span></button>`).join("")}${circles(s.id, (own?.top || own)?.voters.get(s.id) ?? null)}</div>
           <p class="reads">${caption(s, L)}</p><div class="plot"></div>` };
       } });
+    if (v) { keep(); look(v); } else { document.body.classList.remove("view"); thumb.style.transition = "none"; mark(); draw(); }      // a list is drawn when you go there
+    T2kRadio.start({ pi: radio, clock: clockNow, over: () => { const hs = airHours(Engine.t2k.data().years.at(-1)); return !hs || clockNow() > hs[0].t + 36e5; }, poll: listen, draw: () => T && onAir(), say });
     T2kRing.start({ pi: radio, votes: ringing, over: () => { const hs = airHours(Engine.t2k.data().years.at(-1)); return !radio || !hs || clockNow() > hs[0].t + 36e5; } });
     if (location.hash === "#live") live();
     T2kLink.start({ kind: () => kind, year: () => year, lists, replace, open: visit, say });

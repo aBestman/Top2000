@@ -1,4 +1,4 @@
-// Radio 2 in the app (the headphones next to Live), and what you hear of it to your own Last.fm (Settings), if you connect that.
+// Radio 2 in the app (the player: js/t2kmini.js), and what you hear of it to your own Last.fm (Settings), if you connect that.
 // The sound is NPO's public stream, straight from them. Here we know for certain that it plays: a song counts as heard for as long as the
 // player really moved on while that song was on air. Which songs were on comes from Radio 2, by the Raspberry Pi (pi/radio2.py), never from our estimate alone.
 // Last.fm wants a secret with every message; that's only on the Pi, which signs and passes on. The key to your profile (sk) is only on
@@ -11,11 +11,11 @@ window.T2kRadio = (() => {
 
   // ---------------------------------------------------------------- the player
   let a = null, wanted = false, tries = 0, again = 0, since = 0;      // since: when something else paused it
-  const on = () => wanted;
+  const on = () => wanted, waiting = () => wanted && (!a || a.readyState < 3);
   function tune() {                                             // always from now: a live stream goes on without you
     clearTimeout(again); at = 0; seen = hooks.clock();
     a.src = STREAM;
-    a.play().catch((e) => { if (wanted && e.name === "NotAllowedError") { stop(); hooks.say("Radio 2", "Tap the headphones once more."); } });
+    a.play().catch((e) => { if (wanted && e.name === "NotAllowedError") { stop(); hooks.say("Radio 2", "Tap play once more."); } });
   }
   function make() {
     a = new Audio(); a.preload = "none";
@@ -53,12 +53,7 @@ window.T2kRadio = (() => {
     if (wanted && cur?.card) return void (m.metadata = new MediaMetadata({ title: cur.card.title, artist: cur.card.artist, album: "", artwork: [{ src: cur.card.src, sizes: "1000x1000", type: "image/jpeg" }] }));      // on trial (js/t2kcard.js)
     if (wanted) m.metadata = new MediaMetadata({ title: cur ? `${place ? `#${place}${moved ? ` ${moved}` : ""} · ` : ""}${cur.title}` : "NPO Radio 2", artist: cur ? [cur.artist, more.length && `♥ ${more.join(", ")}`].filter(Boolean).join(" · ") : "Top 2000", album: cur ? "Top 2000 · NPO Radio 2" : "", artwork: [cur?.cover ? { src: cur.cover, sizes: "500x500", type: "image/jpeg" } : { src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }] });
   }
-  function draw() {
-    const b = $("#tune"), what = wanted ? "Radio 2 is on: open the player" : "Listen to Radio 2";
-    b.setAttribute("aria-pressed", wanted); b.setAttribute("aria-label", what); b.title = what;
-    b.classList.toggle("wait", wanted && (!a || a.readyState < 3));
-    hooks.draw();
-  }
+  const draw = () => hooks.draw();
 
   // ---------------------------------------------------------------- what you heard
   const SPANS = "t2k-fm-heard";
@@ -130,8 +125,8 @@ window.T2kRadio = (() => {
   function show(msg) {
     const fm = read(KEY), linked = Boolean(fm?.sk), wait = fm?.queue?.length;
     $("#fm").hidden = !(linked || (key && !hooks.over()));
-    $("#fmText").textContent = linked ? `Connected as ${fm.name}. ${fm.sent ? `${fm.sent} ${fm.sent === 1 ? "song" : "songs"} scrobbled, the last one: ${fm.last}` : "Songs you hear here with the headphones button go to your profile."}${wait ? ` (${wait} on the way)` : ""}`
-      : fm?.gone ? "Last.fm doesn't let this app in anymore. Connect again." : "Scrobble the Top 2000 songs you hear here, with the headphones button.";
+    $("#fmText").textContent = linked ? `Connected as ${fm.name}. ${fm.sent ? `${fm.sent} ${fm.sent === 1 ? "song" : "songs"} scrobbled, the last one: ${fm.last}` : "The songs you hear on Radio 2 in this app go to your profile."}${wait ? ` (${wait} on the way)` : ""}`
+      : fm?.gone ? "Last.fm doesn't let this app in anymore. Connect again." : "Scrobble the Top 2000 songs you hear on Radio 2 in this app.";
     $("#fmOn").hidden = linked; $("#fmOff").hidden = !linked;
     if (msg !== undefined) $("#fmMsg").textContent = msg;
     T2kLink.connections();
@@ -151,7 +146,7 @@ window.T2kRadio = (() => {
       const r = await send("link", { token: back });
       if (!r.sk) throw new Error();
       write(KEY, { sk: r.sk, name: r.name, sent: 0, queue: [], since: hooks.clock() - 6e5 });      // from now on, and the song you were hearing
-      show(); hooks.say("Last.fm is connected", "Listen with the headphones button and your songs are scrobbled.");
+      show(); hooks.say("Last.fm is connected", "Play Radio 2 in this app and your songs are scrobbled.");
     } catch { hooks.say("Last.fm", "Connecting didn't work. Try again in Settings."); }
   }
   function start(h) {
@@ -166,5 +161,5 @@ window.T2kRadio = (() => {
     finish();
   }
   let go = (url) => (location.href = url);
-  return { start, song, heard: heardOf, on, play, stop, test: (f) => (go = f) };      // test: for tools/smoke.js, which can't leave the page
+  return { start, song, heard: heardOf, on, waiting, play, stop, test: (f) => (go = f) };      // test: for tools/smoke.js, which can't leave the page
 })();

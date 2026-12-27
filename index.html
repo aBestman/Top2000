@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-title" content="Friends2000">
   <link rel="preload" href="data/top2000.json" as="fetch" crossorigin>
-  <link rel="stylesheet" href="glass.css?v=39">
+  <link rel="stylesheet" href="glass.css?v=40">
 </head>
 <body>
   <!-- The only page: Wrapped, the Top 2000, your friends' list and Stats are tabs of it. The looks: glass.css.
@@ -71,21 +71,22 @@
   <div class="np glass" id="np" hidden><button type="button" class="hold" id="npHold"></button><button type="button" class="to" id="npGo"></button></div>
   <button type="button" class="top glass" id="top" aria-label="Back to the top" title="Back to the top" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
-  <!-- Radio 2, here in the app (js/t2kradio.js) -->
-  <div class="tunes glass" id="tunes"><button type="button" class="top" id="tunePause" aria-label="Pause Radio 2" title="Pause Radio 2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11M15.5 6.5v11"/></svg></button>
-  <button type="button" class="top" id="tune" aria-pressed="false" aria-label="Listen to Radio 2" title="Listen to Radio 2" hidden>
-    <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14.5V13a8 8 0 0 1 16 0v1.5M4 14.5a2 2 0 0 1 2-2h1.5v7H6a2 2 0 0 1-2-2zM20 14.5a2 2 0 0 0-2-2h-1.5v7H18a2 2 0 0 0 2-2z"/></svg><svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h5.5V10M19.5 4.5 13.5 10.5M10 19.5H4.5V14M4.5 19.5l6-6"/></svg></button></div>
   <button type="button" class="live" id="live" title="To the song that's on air now" hidden><i></i>Live</button>
   </div>
-  <!-- The player of Radio 2 (js/t2kmini.js): the song that's on, over its cover -->
-  <section class="mini glass" id="mini" aria-label="Radio 2" hidden>
-    <div class="art" id="miniArt" aria-hidden="true"></div><div class="rim" id="miniRim" aria-hidden="true"></div>
-    <div class="in" id="miniIn">
-      <header><button type="button" id="miniPlay" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/><path class="off" d="M8 5v14l11-7z"/></svg></button><b id="miniPlace"></b><span id="miniChg"></span>
+  <!-- The player of Radio 2 (js/t2kmini.js): the card is the song that's on, in the list itself (it waits here); the bar is the same, small, when that song is off screen -->
+  <div id="miniHome" hidden><section class="mini" id="mini" aria-label="On Radio 2 now">
+    <div class="art" id="miniArt" aria-hidden="true"></div>
+    <div class="in">
+      <header><button type="button" class="hear" id="miniPlay" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/><path class="off" d="M8 5v14l11-7z"/></svg><span>Radio 2</span></button><b id="miniPlace"></b><span id="miniChg"></span>
         <a id="miniSp" target="_blank" rel="noopener" aria-label="Show the song in Spotify" title="Show in Spotify"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></a>
-        <button type="button" class="heart" id="miniLike" aria-pressed="false" aria-label="Like" title="Like"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6 2.9 8.5a3.2 3.2 0 0 1 4.5-4.6l.6.6.6-.6a3.2 3.2 0 0 1 4.5 4.6z"/></svg></button><button type="button" id="miniClose" aria-label="Smaller, the radio goes on" title="Smaller"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></button></header>
+        <button type="button" class="heart" id="miniLike" aria-pressed="false" aria-label="Like" title="Like"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6 2.9 8.5a3.2 3.2 0 0 1 4.5-4.6l.6.6.6-.6a3.2 3.2 0 0 1 4.5 4.6z"/></svg></button></header>
       <div id="miniSong"></div>
     </div>
+  </section></div>
+  <i class="drop" id="dropAt" aria-hidden="true"></i>
+  <section class="drop" id="drop" aria-label="Radio 2" hidden>
+    <div class="art" id="dropArt" aria-hidden="true"></div>
+    <div class="line" id="dropLine"><button type="button" class="hear" id="dropPlay" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/><path class="off" d="M8 5v14l11-7z"/></svg></button><button type="button" class="to" id="dropGo" title="To the song in the Top 2000"><span id="dropText"></span></button><span id="dropChg"></span></div>
   </section>
   <!-- The years to choose from, for both buttons. Outside the bar: glass inside glass can't see the page. -->
   <div class="veil" id="veil" hidden></div>
@@ -170,20 +171,20 @@
     </filter>
   </svg>
 
-  <script src="js/lists.js?v=39"></script>
-  <script src="js/t2klink.js?v=39"></script>
-  <script src="js/t2kembed.js?v=39"></script>
-  <script src="js/t2kworld.js?v=39"></script>
-  <script src="js/t2kdev.js?v=39"></script>
-  <script src="js/t2kapp.js?v=39"></script>
-  <script src="js/t2khall.js?v=39"></script>
-  <script src="js/t2kcrew.js?v=39"></script>
-  <script src="js/t2krad.js?v=39"></script>
-  <script src="js/t2kyou.js?v=39"></script>
-  <script src="js/t2kring.js?v=39"></script>
-  <script src="js/t2kcard.js?v=39"></script>
-  <script src="js/t2kradio.js?v=39"></script>
-  <script src="js/t2kmini.js?v=39"></script>
-  <script src="js/t2klist.js?v=39"></script>
+  <script src="js/lists.js?v=40"></script>
+  <script src="js/t2klink.js?v=40"></script>
+  <script src="js/t2kembed.js?v=40"></script>
+  <script src="js/t2kworld.js?v=40"></script>
+  <script src="js/t2kdev.js?v=40"></script>
+  <script src="js/t2kapp.js?v=40"></script>
+  <script src="js/t2khall.js?v=40"></script>
+  <script src="js/t2kcrew.js?v=40"></script>
+  <script src="js/t2krad.js?v=40"></script>
+  <script src="js/t2kyou.js?v=40"></script>
+  <script src="js/t2kring.js?v=40"></script>
+  <script src="js/t2kcard.js?v=40"></script>
+  <script src="js/t2kradio.js?v=40"></script>
+  <script src="js/t2kmini.js?v=40"></script>
+  <script src="js/t2klist.js?v=40"></script>
 </body>
 </html>
