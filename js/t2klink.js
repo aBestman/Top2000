@@ -539,7 +539,7 @@ window.T2kLink = (() => {
     let watch = null, came = null;
     Object.defineProperty(dlg, "open", { get: () => dlg.hasAttribute("open") });
     dlg.show = () => {
-      came = document.activeElement;
+      came = document.activeElement; since = performance.now();
       dlg.setAttribute("open", ""); if (pop) dlg.showPopover();
       if (window.CloseWatcher) try { watch = new CloseWatcher(); watch.onclose = () => { watch = null; dlg.close(); }; } catch {}
       $("#closeSet").focus({ preventScroll: true, focusVisible: false });
@@ -552,7 +552,11 @@ window.T2kLink = (() => {
       if (inside) came?.focus({ preventScroll: true, focusVisible: false });
       dlg.dispatchEvent(new Event("close"));
     };
-    $("#shade").addEventListener("click", () => dlg.close());
+    T2kFlow.tap($("#shade"), () => dlg.close());
+    T2kFlow.tap(dlg, () => dlg.close(), "#closeSet");
+    // Tapped twice on the button: the second one lands on the panel that's coming out of it
+    let since = 0;
+    dlg.addEventListener("pointerdown", (e) => { const r = $("#gear").getBoundingClientRect(); if (performance.now() - since < 700 && e.clientX > r.left - 4 && e.clientX < r.right + 4 && e.clientY > r.top - 4 && e.clientY < r.bottom + 4) dlg.close(); }, true);
     addEventListener("keydown", (e) => {
       if (!dlg.open || document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && !watch) return dlg.close();
@@ -560,9 +564,8 @@ window.T2kLink = (() => {
       const all = [...dlg.querySelectorAll("button, input, select, a[href], summary")].filter((x) => !x.disabled && (x.checkVisibility?.() ?? true)), a = all[0], b = all.at(-1), at = document.activeElement;
       if (!dlg.contains(at) || at === (e.shiftKey ? a : b)) { e.preventDefault(); (e.shiftKey ? b : a).focus(); }
     });
-    $("#gear").addEventListener("click", openSettings);
+    T2kFlow.tap($("#gear"), openSettings);
     dlg.addEventListener("click", (e) => {
-      if (e.target.closest("#closeSet")) return dlg.close();
       const t = e.target.closest("[data-open],[data-drop],[data-keep]");
       if (!t) return;
       if (t.dataset.open) return switchTo(t.dataset.open);

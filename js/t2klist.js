@@ -564,7 +564,7 @@
   const season = () => { if (T && !view && kind === "t2k" && !artist && hoursOf(year) && Boolean(airing()) !== document.body.classList.contains("timed")) inPlace(draw); };      // it began or ended while the page was open
   setInterval(() => { season(); listen(); }, 20000); setTimeout(listen, 1500);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { season(); onAir(); listen(); } });
-  $("#live").addEventListener("click", () => {
+  $("#live").addEventListener("click", () => {                  // (not T2kFlow.tap: a thumb begins to scroll right here, and a jump loses your place)
     const l = airing();
     if (!l) return onAir();
     leave();
@@ -592,15 +592,20 @@
   const rows = () => document.querySelectorAll(".song");
   // Two thousand rows take a phone a moment. The list you leave is kept as it stands, and put back when it would become the same again.
   const spare = new Map();
-  let inIt = null;                                              // what's on screen: { kind, html }
-  function show(html) {
+  let inIt = null, hearts = 0;                                  // what's on screen: { kind, html, T, key }; hearts: goes up with every heart
+  // The whole list as it is: what decides how its rows look, so that they needn't be written again to find out they're the same
+  const keyOf = () => `${kind} ${year} ${since} ${Boolean(airing())} ${hearts} ${(kind === "own" ? T : kept.own?.T)?.name}`;
+  const kin = (x, key) => Boolean(key && x?.key === key && x.T === T && x.own === kept.own?.T);
+  const unfold = (box, L) => { for (const li of new Set([...box.querySelectorAll(".song.on"), ...[...box.getElementsByClassName("more")].map((x) => x.parentNode)])) fold(li, true, L); };
+  function show(html, key) {
     const box = $("#songs"), old = inIt, had = spare.get(kind);
+    if (old?.kind === kind && kin(old, key)) return unfold(box, T);
     if (old && old.kind !== kind && old.html.length > 200000) {
-      for (const li of new Set([...box.querySelectorAll(".song.on"), ...[...box.getElementsByClassName("more")].map((x) => x.parentNode)])) fold(li, true, old.T);
+      unfold(box, old.T);
       const all = document.createDocumentFragment(); all.append(...box.childNodes);
-      spare.set(old.kind, { html: old.html, all });
+      spare.set(old.kind, { ...old, all });
     }
-    spare.delete(kind); inIt = { kind, html, T };
+    spare.delete(kind); inIt = { kind, html, T, key, own: kept.own?.T };
     if (had?.html === html) box.replaceChildren(had.all); else box.innerHTML = html;
   }
   function draw() {
@@ -614,9 +619,10 @@
     const ids = a ? a.now : f ? f.now : [...T.byYear[yi]].filter((id) => id >= 0);
     // In groups of 50: the browser skips whole groups that are off screen (glass.css). Per row that was 4 times slower.
     let html = "";
-    const blocks = !a && airing() && hoursOf(year);
+    const blocks = !a && airing() && hoursOf(year), key = a || f ? "" : keyOf(), same = [inIt, spare.get(kind)].find((x) => x?.kind === kind && kin(x, key));
     document.body.classList.toggle("timed", Boolean(blocks));
-    if (blocks) {
+    if (same) html = same.html;
+    else if (blocks) {
       let i = 0;
       for (const h of blocks) {                                 // the songs and the hours both go from #1 up
         const from = i;
@@ -628,7 +634,7 @@
     if (a && a.gone.length) html += `<h2 class="part">Out since ${since}</h2><ol class="group">${a.gone.map((id) => row(id, yi, ci)).join("")}</ol>`;
     if (f && f.not.length) html += `${!("song" in filter) ? `<h2 class="part">Not in the ${year} list <span>${f.not.length}</span></h2>` : ""}<ol class="group">${f.not.map((id) => absent(id, yi)).join("")}</ol>`;
     T2kMini.home();                                             // it's in the list: out before that is thrown away
-    show(html);
+    show(html, key);
     onAir(true);
     $("#found").hidden = !f;
     $("#found").innerHTML = f ? f.head : "";
@@ -686,8 +692,8 @@
     asker = null;
     menu.hidden = veil.hidden = true;
   }
-  for (const b of [$("#year"), $("#cmp")]) b.addEventListener("click", () => ask(b));
-  veil.addEventListener("click", () => shut());
+  for (const b of [$("#year"), $("#cmp")]) T2kFlow.tap(b, () => ask(b));
+  T2kFlow.tap(veil, () => shut());
   addEventListener("scroll", () => shut(), { passive: true });
   addEventListener("resize", () => shut());
   menu.addEventListener("keydown", (e) => {
@@ -776,19 +782,37 @@
     return counted.by;
   }
   function drawSort() {
-    const box = $("#badges"), open = sorting && !artist, b = $("#sort"), yi = T.years.indexOf(year);
+    const box = $("#badges"), open = sorting && !artist, b = $("#sort");
     box.hidden = !open; b.hidden = Boolean(artist); bar.classList.toggle("unfolded", open);
     b.setAttribute("aria-expanded", open); b.classList.toggle("lit", Boolean(filter?.label || (kind === "own" && filter?.voter)));
     document.body.classList.toggle("own", kind === "own");
-    if (!open) return;
+    if (open) fill(box); else if (!artist) later(prepare);
+  }
+  // They're made in a quiet moment, so that a tap only has to show them. filled: what they were made for.
+  const later = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 3000 }) : (f) => setTimeout(f, 600);
+  let filled = {};
+  function prepare() {
+    const box = $("#badges"), c = getComputedStyle(bar), w = bar.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    if (sorting || artist || view || busy || !box.hidden || !(w > 0)) return;
+    const away = document.createElement("div");
+    away.className = "badges"; away.inert = true; away.style.cssText = `position: absolute; visibility: hidden; left: 0; top: 0; width: ${w}px; transition: none`;
+    bar.append(away);
+    if (fill(away)) box.replaceChildren(...away.children);
+    away.remove();
+  }
+  function fill(box) {                                          // false: they're there already
+    const yi = T.years.indexOf(year), key = [kind, year, hearts, filter?.label, filter?.voter].join("|");
+    if (filled.T === T && filled.key === key) return false;
+    filled = { T, key };
     const chip = (data, on, html, title) => `<button type="button" class="badge" ${data} aria-pressed="${on}" title="${esc(title)}">${html}</button>`;
     const who = kind !== "own" ? [] : T.people.map((p) => [p, votedBy(p.name).filter((s) => s.p[yi]).length]).filter((x) => x[1]);
     const names = who.map(([p, n]) => chip(`data-by="${esc(p.name)}"`, filter?.voter === p.name, `${esc(p.name)} <small>${n}</small>`, `${p.name}'s votes`)),
       has = [...labelled(yi)].filter(([, l]) => l.length).map(([k, l]) => chip(`data-has="${k}"`, filter?.label === k, `${NUM[k] ? `<b>${NUM[k]}</b>` : icon(LABEL[k][2])}${LABEL[k][0]} <small>${fmt(l.length)}</small>`, explain(k)));
     box.innerHTML = [names, has].filter((g) => g.length).map((g) => `<div class="lines">${g.join("")}</div>`).join("");
     for (const g of box.children) T2kYou.lines(g);
+    return true;
   }
-  $("#sort").addEventListener("click", () => { const p = place(); sorting = !sorting; drawSort(); putBack(p); high(); });
+  T2kFlow.tap($("#sort"), () => { const p = place(); sorting = !sorting; drawSort(); putBack(p); high(); });
   $("#badges").addEventListener("click", (e) => {
     const b = e.target.closest(".badge");
     if (!b) return;
@@ -974,6 +998,7 @@
   function liked(s) {                                           // or not anymore
     const k = likeKey(s), on = !likes.has(k);
     on ? likes.add(k) : likes.delete(k);
+    hearts++;
     try { localStorage.setItem(LIKES, JSON.stringify([...likes])); } catch {}
     counted = null;
     if (kind !== "t2k") return;
@@ -1000,7 +1025,7 @@
   // A picture the size of the bar says per pixel how far to shift what's behind it (red = sideways, green = up/down;
   // 128 = not at all): nothing in the middle, more and more towards the rounded edge. Only Chrome can use an SVG
   // filter on a backdrop; elsewhere the bar is plain frosted glass.
-  const bar = $("#bar"), RIM = 22;
+  const bar = $("#bar"), RIM = 22, glasses = new Map();         // glasses: the ones made before, by size
   function lens() {
     clearTimeout(lens.later);
     if (swelling()) {                                           // on the way the picture only stretches along; a new one takes too long to make for every step
@@ -1010,6 +1035,8 @@
     }
     const w = Math.round(bar.offsetWidth), h = Math.round(bar.offsetHeight), r = Math.min(h / 2, parseFloat(getComputedStyle(bar).borderTopLeftRadius) || 0);
     if (!w || !h) return;
+    const show = (url) => { for (const el of [$("#lens"), $("#lensMap")]) { el.setAttribute("width", w); el.setAttribute("height", h); } $("#lensMap").setAttribute("href", url); bar.classList.add("lens"); }, name = `${w} ${h} ${r}`;
+    if (glasses.has(name)) return show(glasses.get(name));
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d"), img = g.createImageData(w, h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -1023,9 +1050,7 @@
       img.data[i + 2] = 128; img.data[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
-    for (const el of [$("#lens"), $("#lensMap")]) { el.setAttribute("width", w); el.setAttribute("height", h); }
-    $("#lensMap").setAttribute("href", c.toDataURL());
-    bar.classList.add("lens");
+    glasses.set(name, c.toDataURL()); show(glasses.get(name));
   }
   // How high it is, for what stays under it: the page (scroll-padding) and the headings of the hours, by a rule of their own. Not by a variable on the
   // page: all 2,000 rows would be worked out again. While the badges unfold it's said once, at the start: as high as it's going to be (the headings
@@ -1136,8 +1161,10 @@
     const { mix, smooth, box, melt, spring, trace } = T2kFlow, line = thumb.firstElementChild;
     let at = null, goal = null, frame = 0, last = 0, held = null, ready = [];      // held: your finger has it, { to, q: how far }
     const front = { p: 0, v: 0 }, rest = { p: 0, v: 0 }, mass = { p: 1, v: 0 };      // where they are, in tabs; mass: how much of it is in the front already
+    let size = { w: 0, h: 0 };                                   // measured only when it changes: asking for every picture has the browser lay out the page
     function shape() {
-      const w = tabs.clientWidth, h = tabs.clientHeight, W = (w - 10) / 4, R = h / 2 - 5, y = h / 2, mid = (i) => 5 + W * (i + 0.5);
+      if (!size.w) size = { w: tabs.clientWidth, h: tabs.clientHeight };
+      const { w, h } = size, W = (w - 10) / 4, R = h / 2 - 5, y = h / 2, mid = (i) => 5 + W * (i + 0.5);
       if (!w) return;
       const a = mid(rest.p), b = mid(front.p), far = Math.abs(a - b), apart = smooth(far / (W * 0.7)), m = Math.max(0, Math.min(1, mass.p)), L = W / 2;
       const pill = (x, size) => { const r = R * mix(1, mix(0.5, 0.94, smooth(size)), apart), l = mix(L, Math.max(r, L * mix(0.28, 0.6, size)), apart); return { r, f: box(x - l, y - r, x + l, y + r, r) }; };
@@ -1164,7 +1191,7 @@
     }
     const wet = (i) => { for (const b of tabs.querySelectorAll("button")) b.classList.toggle("wet", b.dataset.list === ORDER[i]); };      // its name lights up as soon as the drop goes there
     const move = () => { wet(goal); if (!frame) { last = 0; frame = requestAnimationFrame(step); } };
-    new ResizeObserver(() => at !== null && shape()).observe(tabs);
+    new ResizeObserver(() => { size = { w: tabs.clientWidth, h: tabs.clientHeight }; if (at !== null) shape(); }).observe(tabs);
     return {
       rest: still, get at() { return at; },
       pull(i) {                                                  // to that tab
@@ -1201,29 +1228,42 @@
   // one is drawn: that takes a moment on a phone (some 0.3 s), and now nothing moves that could stall. Until then the old one stays, dimmed, and
   // drifts on: the browser moves it by itself, also while the script is busy. So the screen is never empty and never stands still. Tap another tab
   // before that and it goes there instead.
-  const DIM = 0.4, OUT = 170, DRIFT = 900;
-  let next = null, off = false;                                 // off: the page is still going away
-  async function slide(k, from = 0, to = null) {
-    if (busy) { if (to) return; if (off) { next = k; drop.pull(ORDER.indexOf(k)); } else next = k === here() ? null : k; return; }
+  const DIM = 0.4, OUT = 120, LAND = 160, DRIFT = 900;           // LAND: longer than that it doesn't wait for the drop
+  // Tapped while the new one is still coming in: it turns round there and then, from where it is.
+  let next = null, off = false, last = null;                    // off: the page is still going away; last: it's coming in
+  async function slide(k, from = 0, to = null, lit = 1) {
+    if (busy) {
+      if (to) return;
+      next = off || k !== here() ? k : null; drop.pull(ORDER.indexOf(k));
+      if (last && next) last.cancel();
+      return;
+    }
     if (k === here()) return;
     if (T2kFlow.still()) { page.style.translate = ""; return swap(k, to); }
     busy = off = true;
     const go = (x) => (ORDER.indexOf(x) > ORDER.indexOf(here()) ? -1 : 1), w = innerWidth, way = go(k), far = from + way * Math.min(90, w * 0.2);
     drop.pull(ORDER.indexOf(k));
-    const out = page.animate([{ translate: `${from}px`, opacity: 1, easing: "cubic-bezier(.35, 0, .7, .8)" }, { translate: `${far}px`, opacity: DIM, offset: OUT / DRIFT, easing: "cubic-bezier(.1, .5, .4, 1)" }, { translate: `${far + way * 36}px`, opacity: DIM }], { duration: DRIFT, fill: "forwards" });
+    const out = page.animate([{ translate: `${from}px`, opacity: lit, easing: "cubic-bezier(.35, 0, .7, .8)" }, { translate: `${far}px`, opacity: DIM, offset: OUT / DRIFT, easing: "cubic-bezier(.1, .5, .4, 1)" }, { translate: `${far + way * 36}px`, opacity: DIM }], { duration: DRIFT, fill: "forwards" });
     await new Promise((f) => setTimeout(f, OUT));
-    for (let wait; (wait = drop.landed());) await wait;
+    const until = performance.now() + LAND;
+    for (let wait; performance.now() < until && (wait = drop.landed());) await Promise.race([wait, new Promise((f) => setTimeout(f, until - performance.now()))]);
     off = false;
     if (next) { k = next; next = null; to = null; }
     const come = -way * Math.min(56, w * 0.14);
     out.cancel(); page.style.opacity = DIM; page.style.translate = `${come}px`;      // on screen only together with the new list
     if (k !== here()) { swap(k, to); await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 300); }); }      // drawn and all, before it moves
     page.style.translate = "";
-    const last = page.animate([{ translate: `${come}px`, opacity: DIM }, { opacity: 1, offset: 0.5 }, { translate: "0px", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
     page.style.opacity = "";
-    try { await last.finished; } catch {}
+    let at = come, dim = DIM;
+    if (!next || next === here()) {
+      const t0 = performance.now(), long = 280;
+      last = page.animate([{ translate: `${come}px`, opacity: DIM }, { opacity: 1, offset: 0.5 }, { translate: "0px", opacity: 1 }], { duration: long, easing: "cubic-bezier(.16, .8, .2, 1)" });
+      try { await last.finished; at = 0; dim = 1; } catch { const q = Math.min(1, (performance.now() - t0) / long), far = 1 - (1 - q) ** 4; at = come * (1 - far); dim = Math.min(1, DIM + (1 - DIM) * far * 2); }
+      last = null;
+    }
     busy = false;
-    if (next) { const n = next; next = null; return slide(n); }
+    if (next && next !== here()) { const n = next; next = null; return slide(n, at, null, dim); }
+    next = null;
     if (to) glide(to.id, place());
   }
   function jump(id, li) {                                       // from your own list to the same song in the Top 2000; back leads back here
@@ -1232,10 +1272,7 @@
     leave(li);
     slide("t2k", 0, to);
   }
-  tabs.addEventListener("click", (e) => {
-    const k = e.target.closest("button")?.dataset.list;
-    if (k) slide(k);
-  });
+  T2kFlow.tap(tabs, (e, b) => slide(b.dataset.list), "button");
   tabs.addEventListener("keydown", (e) => {
     const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key] && ORDER[ORDER.indexOf(here()) + { ArrowLeft: -1, ArrowRight: 1 }[e.key]];
     if (k) { tabs.querySelector(`[data-list="${k}"]`).focus(); slide(k); }

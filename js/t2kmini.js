@@ -50,6 +50,7 @@ window.T2kMini = (() => {
     if (s) $("#miniLike").setAttribute("aria-pressed", hooks.liked(s.song));
     const on = T2kRadio.on(), says = on ? "Pause Radio 2" : "Listen to Radio 2";
     for (const b of [$("#miniPlay"), $("#dropPlay")]) { b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", says); b.title = says; b.classList.toggle("wait", T2kRadio.waiting()); }
+    $("#mini header").classList.toggle("plays", on);
   }
   // The next song in the bar: the line that's over holds on for a moment, then the new one, from above as in the list, pushes it out.
   let turning = null;
@@ -126,7 +127,7 @@ window.T2kMini = (() => {
       };
       const paint = (now) => {
         if (!to.isConnected) return end();
-        const dt = Math.min(0.05, last ? (now - last) / 1000 : 0) * pace; last = now; t += dt;
+        const dt = Math.max(0, Math.min(0.05, last ? (now - last) / 1000 : 0)) * pace; last = now; t += dt;
         const q = clip(t / HOLD), far = t - HOLD, ease = q * q * (3 - 2 * q), joined = q >= TOUCH && !off;
         if (far > 0) { spring(flow, 1, 105, 0.74, dt); spring(roll, 1, 70, 0.9, dt); }
         const u = flow.p, shut = clip((u - 0.62) / 0.3);          // how far the neck is closing again
@@ -232,7 +233,7 @@ window.T2kMini = (() => {
   }
   function step(now) {
     if (!li?.isConnected) return rest();
-    const to = seen ? 1 : 0, dt = fresh > 0 ? (fresh--, 0.004) : Math.min(0.025, last ? (now - last) / 1000 : 0.016),      // a hitch makes it wait, not jump
+    const to = seen ? 1 : 0, dt = fresh > 0 ? (fresh--, 0.004) : Math.max(0, Math.min(0.025, last ? (now - last) / 1000 : 0.016)),      // a hitch makes it wait, not jump
       b = (red && ($("#live").offsetWidth ? $("#live").getBoundingClientRect() : spot)) || $("#dropAt").getBoundingClientRect(), c = li.getBoundingClientRect();
     last = now;
     const hi = hooks.top(), lo = hooks.foot(), top = Math.max(hi - c.height, Math.min(lo, c.top)), up = top + c.height / 2 < b.top;      // far away it's just off screen

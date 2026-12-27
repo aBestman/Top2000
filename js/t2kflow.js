@@ -11,6 +11,9 @@ window.T2kFlow = (() => {
   // A box with round corners, and two of them melted together over a width of k.
   const box = (l, t, r, b, c) => { const x = (l + r) / 2, y = (t + b) / 2, w = Math.max(0, (r - l) / 2), h = Math.max(0, (b - t) / 2), q = Math.min(c, w, h); return (X, Y) => { const a = Math.abs(X - x) - w + q, e = Math.abs(Y - y) - h + q; return (a > 0 && e > 0 ? Math.hypot(a, e) : Math.max(a, e)) - q; }; };
   const melt = (a, b, k) => { if (k <= 0.01) return Math.min(a, b); const q = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - q * q * k / 4; };
+  // The time since the last picture, in s. Never less than nothing: a busy browser can give a picture a time from before the tap, and springs
+  // that go back in time fly off to infinity (then the panel hung halfway, v42 to v44).
+  const tick = (now, last) => Math.max(0, Math.min(0.025, last ? (now - last) / 1000 : 0.012));
   // A spring: K how hard it pulls, z how much it's braked (1: it doesn't pass its goal). In small steps, so it's the same at 60 and 120 pictures a second.
   const spring = (e, to, K, z, dt) => { for (let i = 0; i < 4; i++) { e.v += (K * (to - e.p) - 2 * z * Math.sqrt(K) * e.v) * dt / 4; e.p += e.v * dt / 4; } };
 
@@ -50,13 +53,21 @@ window.T2kFlow = (() => {
   let pace = SPEED;
   function pour(el, { seat, spot, under = false, step = 5 }) {
     const top = el.hasAttribute("popover"), shown = () => (top ? el.open : !el.hidden), edges = ["l", "t", "r", "b"];
-    let stage = null, fill, line, skin, rim, e = null, goal = 0, frame = 0, last = 0, home = null, glass = null, fresh = false;
+    let stage = null, sheet0 = null, fill, line, skin, rim, e = null, goal = 0, frame = 0, last = 0, home = null, glass = null, fresh = false;
+    function make() {                                            // once, in a quiet moment, and then only shown: adding something to the page costs more than that
+      if (!sheet0) {
+        sheet0 = document.createElement("div"); sheet0.className = "liquid"; sheet0.setAttribute("aria-hidden", "true");
+        sheet0.innerHTML = '<div></div><svg><path/></svg><svg><path/></svg>';
+        if (top) { sheet0.popover = "manual"; document.body.append(sheet0); } else { sheet0.hidden = true; el.before(sheet0); }
+      }
+    }
+    (window.requestIdleCallback || setTimeout)(make);
     function build() {
       if (stage) return;
-      stage = document.createElement("div"); stage.className = "liquid"; stage.setAttribute("aria-hidden", "true");
-      stage.innerHTML = '<div></div><svg><path/></svg><svg><path/></svg>';
-      fill = stage.children[0]; line = stage.children[2]; skin = stage.children[1].firstElementChild; rim = line.firstElementChild; fresh = true;
-      if (top) { stage.popover = "manual"; document.body.append(stage); stage.showPopover(); } else el.before(stage);
+      make(); stage = sheet0; fresh = true;
+      fill = stage.children[0]; line = stage.children[2]; skin = stage.children[1].firstElementChild; rim = line.firstElementChild;
+      skin.removeAttribute("d"); rim.removeAttribute("d"); stage.style.opacity = line.style.clipPath = "";
+      if (top) stage.showPopover(); else stage.hidden = false;
       if (shown() || !glass) { const c = getComputedStyle(el); glass = { position: c.position, zIndex: c.zIndex, solid: c.backgroundColor.replace(/^rgba\((.*), *[\d.]+\)$/, "rgb($1)") }; }      // (asking when it's just hidden would take it away at once)
       const c = glass;
       stage.style.position = top || c.position === "fixed" ? "fixed" : "absolute"; stage.style.zIndex = c.position === "fixed" ? c.zIndex : -1;
@@ -66,7 +77,8 @@ window.T2kFlow = (() => {
     function rest(landed) {
       cancelAnimationFrame(frame); frame = 0;
       if (landed && goal && !under) el.animate([{ backgroundColor: glass.solid }, {}], { duration: 240, easing: "ease-out" });
-      stage?.remove(); stage = null; e = null;
+      if (stage) { if (top) stage.hidePopover(); else stage.hidden = true; }
+      stage = null; e = null;
       el.classList.remove("flows"); el.style.removeProperty("clip-path"); el.style.removeProperty("opacity");
     }
     const rect = (x) => { const r = x.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
@@ -91,7 +103,7 @@ window.T2kFlow = (() => {
       return sheet({ P, S, dir, from, h, X, Y, R: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, SR: S ? parseFloat(getComputedStyle(own).borderTopLeftRadius) || 0 : 0 });
     }
     function paint(now) {
-      const dt = Math.min(0.025, last ? (now - last) / 1000 : 0.012) * pace, H = look();
+      const dt = tick(now, last) * pace, H = look();
       last = now;
       if (!H || !stage) return rest();
       const { P, S, dir, from, R } = H, near = { b: "t", t: "b", l: "r" }[dir];
@@ -135,6 +147,7 @@ window.T2kFlow = (() => {
     function start(open) {
       if (still() || document.body.classList.contains("tale") || (top && !HTMLElement.prototype.showPopover) || !CSS.supports("clip-path", 'path("M0 0")')) return rest();
       build(); goal = open ? 1 : 0;
+      if (e) for (const k of edges) e[k].v = goal ? Math.max(e[k].v, 2) : Math.min(e[k].v, -2);      // turned round on the way: at once, not after it has run out
       e ||= Object.fromEntries(edges.map((k) => [k, { p: open ? 0 : 1, v: 0 }]));
       if (open) el.style.opacity = 0; else el.style.removeProperty("opacity");
       if (!frame) { last = 0; paint(performance.now()); }
@@ -152,5 +165,22 @@ window.T2kFlow = (() => {
     new MutationObserver(change).observe(el, { attributes: true, attributeFilter: [top ? "open" : "hidden"] });
     return { ready() { if (top && !el.open && !still() && !document.body.classList.contains("tale") && HTMLElement.prototype.showPopover) build(); } };      // before it's shown: the glass has to lie under it
   }
-  return { clip, mix, smooth, still, box, melt, spring, trace, pour, pace: (x) => (pace = x * SPEED), time: (now, last) => Math.min(0.025, last ? (now - last) / 1000 : 0.012) * pace };
+  // A button that answers when your finger lands, not when it leaves: on a phone that's 0.1 to 0.25 s sooner. Only for what costs nothing to undo and
+  // where a finger can't begin to scroll (touch-action in glass.css): menus, tabs, closing. The click that follows is swallowed, also when something
+  // else lies there by then. The keyboard, a screen reader and click() still come as a click. which: only these buttons within el.
+  let landed = false;
+  addEventListener("pointerdown", () => { landed = false; }, true);
+  addEventListener("click", (e) => { if (landed && e.isTrusted && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } landed = false; }, true);
+  function tap(el, f, which) {
+    const hit = (e) => { const b = which ? e.target.closest(which) : el; return b && !b.disabled ? b : null; };
+    el.addEventListener("pointerdown", (e) => {
+      const b = e.isPrimary && !e.button && hit(e);
+      if (!b) return;
+      e.preventDefault(); landed = true;                        // (no mouse events after it: those would move the focus)
+      const at = document.activeElement; if (at?.matches("input") && !el.contains(at)) at.blur();
+      f(e, b);
+    });
+    el.addEventListener("click", (e) => { const b = hit(e); if (b) f(e, b); });
+  }
+  return { clip, mix, smooth, still, box, melt, spring, trace, pour, tap, pace: (x) => (pace = x * SPEED), time: (now, last) => tick(now, last) * pace };
 })();

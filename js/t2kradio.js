@@ -11,37 +11,84 @@ window.T2kRadio = (() => {
 
   // ---------------------------------------------------------------- the player
   let a = null, wanted = false, tries = 0, again = 0, since = 0;      // since: when something else paused it
+  let moved = 0, was = 0, lost = 0;                             // when the sound last went on, and where it was; lost: since when we're without
+  const QUIET = 8000, GIVEUP = 15 * 60e3, BACK = 30 * 60e3;     // ms: silent for that long is a dead line (longer while it starts, and after every try); trying for that long; back in the app within that: it goes on
   const on = () => wanted, waiting = () => wanted && (!a || a.readyState < 3);
   function tune() {                                             // always from now: a live stream goes on without you
-    clearTimeout(again); at = 0; seen = hooks.clock();
+    clearTimeout(again); again = 0; at = was = 0; seen = hooks.clock(); moved = Date.now();
     a.src = STREAM;
     a.play().catch((e) => { if (wanted && e.name === "NotAllowedError") { stop(); hooks.say("Radio 2", "Tap play once more."); } });
   }
+  // The line is gone, or silent. That happens a lot on a phone in a pocket (the Wi-Fi saves power, or it changes to mobile), and often without an
+  // error: then it only waits. A page that's silent in the background is put to sleep, and then nothing brings it back. So something plays on in the
+  // meantime that you can't hear, we try at once, and we don't give up soon.
+  let hum = null;
+  function bridge(yes) {
+    if (!yes) return void (hum && !hum.paused && hum.pause());
+    if (!hum) {
+      const N = 80000, b = new Uint8Array(44 + N), v = new DataView(b.buffer), word = (at, t) => [...t].forEach((c, i) => (b[at + i] = c.charCodeAt(0)));      // ten seconds: a short one doesn't count as playing
+      word(0, "RIFF"); v.setUint32(4, 36 + N, true); word(8, "WAVEfmt "); [[16, 4], [1, 2], [1, 2], [4000, 4], [8000, 4], [2, 2], [16, 2]].reduce((at, [x, n]) => (n === 4 ? v.setUint32(at, x, true) : v.setUint16(at, x, true), at + n), 16); word(36, "data"); v.setUint32(40, N, true);
+      for (let i = 0; i < N / 2; i++) v.setInt16(44 + 2 * i, 33 * Math.sin(i * Math.PI / 100), true);      // 20 Hz, 60 dB down
+      hum = new Audio(URL.createObjectURL(new Blob([b], { type: "audio/wav" }))); hum.loop = true;
+    }
+    if (hum.paused) hum.play().catch(() => {});
+  }
+  function retry(why) {
+    if (!wanted) return;
+    lost ||= Date.now(); note(why); bridge(true);
+    if (Date.now() - lost > GIVEUP) { stop("gave up"); return hooks.say("Radio 2", "The stream doesn't answer. Try again in a moment."); }
+    clearTimeout(again); again = setTimeout(tune, tries ? Math.min(15000, 1000 * 2 ** (tries - 1)) : 0); tries++; draw();
+  }
+  function watch() {                                            // does it really go on?
+    if (!wanted || !a || again) return;
+    if (a.currentTime !== was) { was = a.currentTime; moved = Date.now(); return; }
+    if (Date.now() - moved > Math.min(30000, (was ? QUIET : 1.5 * QUIET) * (1 + tries / 2))) retry("silent");
+  }
+  // What happened to the radio, on this device only: to find out why it stopped. Seen in Settings after opening the app once with ?log=on.
+  const LOG = "t2k-radio-log", BEAT = "t2k-radio-beat", SHOWS = "t2k-radio-shows";
+  function note(what) {
+    const l = read(LOG) || [];
+    l.push([Date.now(), what + (document.hidden ? " (in the background)" : "")]);
+    write(LOG, l.slice(-60));
+  }
+  function log() {
+    const l = read(LOG) || [], line = ([t, what]) => `${new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}  ${what}`;
+    return l.slice().reverse().map(line).join("\n");
+  }
+
   function make() {
     a = new Audio(); a.preload = "none";
-    a.addEventListener("playing", () => { tries = 0; since = 0; draw(); });
-    a.addEventListener("timeupdate", tick);
+    a.addEventListener("playing", () => { if (lost) note(`on again after ${Math.round((Date.now() - lost) / 1000)} s`); tries = lost = 0; since = 0; moved = Date.now(); bridge(false); draw(); });
+    a.addEventListener("timeupdate", () => { watch(); tick(); });
+    a.addEventListener("waiting", () => { if (wanted && was) bridge(true); });      // it ran dry
     a.addEventListener("seeking", () => { if (wanted) tune(); });      // somebody moved the bar of the phone's player: a live stream can't do that and falls silent, so tune in again
     for (const what of ["error", "ended"]) a.addEventListener(what, () => {      // the connection broke, as when you leave the Wi-Fi
-      if (!wanted) return;
-      if (++tries > 8) { stop(); return hooks.say("Radio 2", "The stream doesn't answer. Try again in a moment."); }
-      clearTimeout(again); again = setTimeout(tune, Math.min(15000, 1000 * 2 ** (tries - 1))); draw();
+      retry(what === "error" ? `connection lost (${a.error?.code ?? "?"})` : "connection ended");
     });
-    a.addEventListener("pause", () => { if (wanted && !a.ended && !a.error) { wanted = false; since = Date.now(); clearTimeout(again); state(); draw(); } });      // a call, or another app
-    a.addEventListener("play", () => { if (wanted || !since) return; const long = Date.now() - since; wanted = true; since = 0; if (long > 5000) tune(); state(); draw(); });      // and the phone goes on by itself
+    a.addEventListener("pause", () => { if (wanted && !a.ended && !a.error) { note("paused by the phone"); wanted = false; since = Date.now(); clearTimeout(again); again = 0; bridge(false); state(); draw(); } });      // a call, or another app
+    a.addEventListener("play", () => { if (wanted || !since) return; const long = Date.now() - since; note("the phone goes on"); wanted = true; since = 0; if (long > 5000) tune(); state(); draw(); });      // and the phone goes on by itself
+    // Back in the app: what the phone paused goes on again, and a dead line is dialled at once.
+    document.addEventListener("visibilitychange", () => {
+      if (wanted || since) note(document.hidden ? "you left the app" : "you're back");
+      if (document.hidden) return;
+      if (since && Date.now() - since < BACK) { wanted = true; since = 0; tune(); state(); draw(); } else if (lost) { tries = 0; retry("back"); }
+    });
+    addEventListener("online", () => { if (wanted && (lost || a.readyState < 3)) { tries = 0; retry("online again"); } });
+    for (const e of ["freeze", "resume"]) document.addEventListener(e, () => { if (wanted || since) note(e === "freeze" ? "put to sleep by the browser" : "woken up"); if (e === "resume") watch(); });
     const m = navigator.mediaSession;
-    for (const [what, f] of [["play", play], ["pause", stop], ["stop", stop]]) try { m?.setActionHandler(what, f); } catch {}
+    for (const [what, f] of [["play", play], ["pause", () => stop("your button")], ["stop", () => stop("your button")]]) try { m?.setActionHandler(what, f); } catch {}
   }
   function play() {
     if (wanted) return;
     if (!a) make();
     T2kEmbed.stop(); T2kLink.quiet();                           // one thing at a time
-    wanted = true; tries = since = 0;
-    tune(); state(); draw(); hooks.poll();
+    wanted = true; tries = since = lost = 0;
+    note("on"); tune(); state(); draw(); hooks.poll();
   }
-  function stop() {
+  function stop(why) {
     if (!wanted && !since) return;
-    tick(); wanted = false; since = 0; clearTimeout(again); if (read(KEY)?.sk) write(SPANS, spans);
+    note(typeof why === "string" ? `off: ${why}` : "off");
+    tick(); wanted = false; since = lost = 0; clearTimeout(again); again = 0; bridge(false); if (read(KEY)?.sk) write(SPANS, spans);
     a.pause(); a.removeAttribute("src"); a.load();              // or it goes on fetching
     state(); draw();
   }
@@ -157,7 +204,12 @@ window.T2kRadio = (() => {
       go("https://www.last.fm/api/auth/?" + new URLSearchParams({ api_key: key, cb: location.origin + location.pathname.replace(/[^/]*$/, "") }));
     });
     $("#fmOff").addEventListener("click", () => { write(KEY, null); write(SPANS, null); told = ""; show(""); ready(); });
-    setInterval(() => { tick(); if (read(KEY)?.queue?.length) flush(); }, 5000);
+    // The last thing in the log was that it played, and now the page starts anew: the browser threw it away meanwhile.
+    const beat = read(BEAT); if (beat) { write(BEAT, null); const l = read(LOG) || []; l.push([beat, "last sign of life: the page was closed or thrown away"]); write(LOG, l.slice(-60)); }
+    const q = new URLSearchParams(location.search).get("log"); if (q) write(SHOWS, q === "on");
+    $("#radioLog").hidden = !read(SHOWS);
+    $("#radioLog").addEventListener("toggle", () => { $("#radioLog pre").textContent = log() || "Nothing yet."; });
+    setInterval(() => { watch(); if (wanted) write(BEAT, Date.now()); else if (read(BEAT)) write(BEAT, null); tick(); if (read(KEY)?.queue?.length) flush(); }, 5000);
     finish();
   }
   let go = (url) => (location.href = url);

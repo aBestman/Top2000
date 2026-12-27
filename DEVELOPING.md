@@ -15,7 +15,7 @@ lists/<id>.json       the encrypted lists, made by the Top 2000 tools; never kep
 data/                 top2000.json (all editions), top2000_artists.json (where artists come from), world.json (the map, tools/world.py)
 sw.js                 opens without internet                tools/release.ps1  checks and raises the version
 tools/test.py         tests everything by itself (the checks are in tools/smoke.js)       tools/live.py  is it live, and all there?
-tools/slide.js        one page of Wrapped, quickly
+tools/slide.js        one page of Wrapped, quickly             tools/gate.py  everything together, before a release      tools/touch.py  real fingers, radio, update
 ```
 It was split off from Scrobble Studio on 2026-12-23 and shares no code with it any more. It owns the Top 2000 data and the vote lists:
 Scrobble Studio has a copy of data/top2000.json and data/top2000_artists.json (its release takes over what changed here) and may read the
@@ -34,6 +34,8 @@ py -I tools/test.py wrapped lists      only these (--list: all of them)
 py -I tools/test.py --own              with data/own-test.json instead of the made-up voters
 py -I tools/test.py speed              how fast it is, on a slowed-down processor
 py -I tools/frames.py                  what every movement costs to draw, as sharp as a phone, and whether the screen is empty or stuck on a slow processor (after a change to something that moves)
+py -I tools/touch.py                   what a click() can't see: real fingers, buttons with something over them, sixty random taps, a radio that breaks off, and the update of
+                                       a phone that has the version before (about a minute and a half; touch.py radio: only that)
 ```
 **Did a change move anything it shouldn't?** Make pictures before and after, and let it say which pages look different:
 ```
@@ -45,9 +47,17 @@ Pictures are the same every time: no animations and the same "chance" for every 
 
 ## Release
 1. Look at every page that changed at 412 × 915.
-2. `powershell -File tools\release.ps1`: the checks, the whole test, and only then a new version (`-Check`: only the quick checks; `-NoTest`: when the test has just been run).
-3. One commit per version, called `Friends2000 vNN` (the version number in it, everything that goes along in it), push `main`, then `py -I tools/live.py`: waits until it's live and compares every file.
-4. Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
+2. The gate. What changed in the meantime means: again.
+   - **A whole version (v45)**: `py -I tools/gate.py`, about ten minutes: all of test.py (also with the real voters), touch.py, frames.py, names that may not be in the repo, and every page of Wrapped next to
+     the last commit. Which pages look different is only said: look at them (`.git/gate-pictures`), it has to be what you meant.
+   - **A small one (v45.1)**: `py -I tools/gate.py --quick`, a minute and a half. Only when the owner asks for a quick fix: more can slip through.
+3. `powershell -File tools\release.ps1` (`-Quick` for a small one) raises the version, and refuses if the gate didn't pass with exactly these files. (`-Check`: only the quick checks.)
+4. One commit per version, called `Friends2000 vNN` (the version number in it, everything that goes along in it), push `main`, then `py -I tools/live.py`: waits until it's live, compares every file and taps through the site.
+5. Something badly wrong online: `powershell -File tools\release.ps1 -Back` puts back the files of the version before, then the quick gate and `-Quick`. With a new number, or phones don't take it.
+
+Whatever slipped through once gets a check of its own, in tools/smoke.js or tools/touch.py; see that it fails on the version with the mistake.
+
+Commits: author `aBestman <aBestman@users.noreply.github.com>`. No names of voters or groups and no songs of vote lists in code, commits or this file.
 
 ## The lists
 A list is `{ v, cipher, iv, data }` in `lists/<id>.json`: songs with who voted in which year, Top 2000 facts and Spotify and Apple links, encrypted with a
@@ -96,13 +106,18 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   and compares ten seconds at a time with Apple's clips of the next few songs. Found: that song is what the Pi answers (`heard: true`), until the page names a later one. It also hears when a song ends (`Turns`: talking is mono and jumpy, music isn't; or a sudden change about where the song should be over) and then goes on to the next, usually known
   within 20 seconds; `hold: true` tells the app not to count on by itself. Against false alarms (commercials, rap): after the news only a recognised song counts, and talking ends a song early only when that song was recognised. With the radio on in the app the song changes 22 seconds later (`BEHIND`), because a stream you start runs that much behind. Only numbers are kept, for 15 minutes. Needs ffmpeg and numpy on the Pi (setup.sh).
 - **The player of the phone** (notification, lock screen; `state()` in js/t2kradio.js, `about()` in js/t2klist.js): place, up or down, song, artist and who voted. No bar (`setPositionState`): moving it breaks a live stream. A web page can't add buttons of its own there.
-  If the sound stops with the screen off: Android's battery setting of the browser has to be Unrestricted.
+  If the sound stops with the screen off: Android's battery setting of the browser has to be Unrestricted. A stream can also dry up without any error: `watch()` notices, `retry()` asks again (more and more slowly, for 15 minutes),
+  and meanwhile `bridge()` plays a tone nobody can hear, because a phone puts a silent page to sleep. Paused by the phone itself: it goes on when you're back within half an hour. What happened is kept on the device (`t2k-radio-log`, the last 60 lines);
+  a device that opened the page once with `?log=on` sees it in Settings.
   On trial (js/t2kcard.js): a drawn picture in place of the cover (place, change, badges, graph, what comes next). The song is in the words, in short: place and change only go in front if it all fits in the pill at the bottom of the screen (`words()`). Off, unless a device opened the page once with `?card=on`; `?card=off` ends it. One picture for the lock screen and the quick panel, by the measures of Samsung's.
 - **How things move** (everywhere but on Wrapped): as drops of one liquid, js/t2kflow.js. Shapes are fields that melt together, `trace()` draws their outline, everything is on springs and can turn round at any moment. `pour(el, { seat, spot })` lets a panel that's shown with `hidden` or `open` flow out of what it belongs to (menu, results and settings out of the bar, a message out of the tabs, the arrow out of Live) and back; it watches the attribute, so the rest of the code only shows and hides. The glass on the tabs is `drop` in js/t2klist.js: the list is only redrawn once it has landed, so that nothing stalls on the way, and a big list you leave is kept to be put back (`show()`). The simple things are one block in glass.css. All off with reduced motion. "Slow" on localhost slows it all down.
   Light enough for a phone: nothing blurs while it moves (a nearly solid colour, glass again when it lands), the outline is the only thing that changes per picture, what fades has a layer
   of its own (`will-change`) so its shadows aren't drawn again, and nothing moves forever: the red dots beat once in 6 seconds. test.py draws at one pixel per point, so there it always looks smooth.
   On a PC nothing stalls, so looking at it on localhost proves nothing. Three things that only showed on a phone: a block with `content-visibility: auto` is filled in one picture after a jump (so what a jump leads to is drawn beforehand: `.near`, `ready()`);
   fading out completely before the next list is built leaves an empty screen (so the old one stays, dimmed); and soft shadows on something that changes size are drawn again for every picture.
+  **A button answers when your finger lands**, not when it leaves (that's 150 to 250 ms later): `T2kFlow.tap(el, f)`. Only for what a second tap undoes (menus, tabs, filter), and with `touch-action: none` on it, or a swipe that starts there opens it. Not for Live: a thumb begins to scroll there.
+  Everything can turn round on the way: a panel tapped again closes from where it is, a tab tapped during the slide goes there at once. Nothing waits for an animation to end.
+  In glass.css no `:has()` that starts at `body` or a header, and no `h2 + *`: then anything that's put in the page has all 2,000 rows checked again (18 to 48 ms on a slow phone). Set a class on it instead. And a list that didn't change isn't written again (`keyOf()`).
 - **The player** (js/t2kmini.js): one thing in two shapes. The card (`#mini`) sits in the Top 2000 itself, in the row of the song that's on (`.song.airs`; `T2kMini.put()` from `onAir()`, and `home()` before the list is drawn again). Off screen it's the bar (`#drop`), as high as the tabs, right above them and as wide as a row of the list:
   place, title, artist, change and pause; a tap leads back to the song. In between it's a drop: its top, bottom and sides are three springs that follow both places every frame, so it can turn round halfway. Live is only there when the card isn't on screen. The next song: the card stays where it is on the screen, and off screen nothing you look at moves.
   The bar only comes once the radio is on (then also on the friends' list and Stats, and after a pause until you've seen the card again). The next song: its row and the card run together as two drops, the new one drinks the old one through a neck, and the list scrolls along (`climb()`; `turn()` in the bar). On localhost **Next song** and **Slow** show it without waiting (not with `?dev=0`). Text on a cover has a soft edge, no outline (`.art::after` and the lines below it): try changes on a white cover. Before that the card shrinks into the Live button: Live, then play, is how you start it. `airHours()` and `top()` in js/t2klist.js are about the Top 2000 whatever list is on screen. Covers:
