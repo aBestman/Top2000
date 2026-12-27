@@ -1,10 +1,11 @@
 // The picture for Android's player while Radio 2 plays in the app, drawn on the phone. The player's layout is Android's own: ours are the title,
-// the artist (both left blank) and this square. One picture for two places, measured on Samsung's (One UI, 27 Dec 2026):
-//   quick panel: only the strip y 305-695, darkened: some 45% is left at its top, 15% at its bottom. What Samsung puts on it is part of ours:
-//                the output at the top left ("HK Onyx Studio 7": to x 250) and right has the badges in between; the browser's icon (500, 422) stands between the place and the
-//                change; the button (500, 603) is the label of a record.
-//   lock screen: nearly the whole square, as bright as it is; only the browser's icon (500, 810), which goes with what comes next. Above the
-//                strip: the position in each edition.
+// the artist and this square. The song is in the words, as Samsung writes those in all three places, so the picture leaves it out.
+// Measured on Samsung's (One UI, 27 Dec 2026):
+//   quick panel: only the strip y 305-695, darkened: some 45% is left at its top, 15% at its bottom. On it: the output at the top left
+//                ("HK Onyx Studio 7": to x 250) and right, so the place, the change and the badges stand in between; the words on one line (y 422); a bar that
+//                can't be turned off (y 485-499, x 64-933), so nothing is there; the button (500, 603), the label of a record.
+//   lock screen: nearly the whole square, as bright as it is, with the words at y 770-860. Above the strip: the position in each edition.
+//   the pill at the bottom of the home and lock screen: the words on one line, some 34 characters, and the square as a tiny circle.
 self.T2kCard = (() => {
   const W = 1000, H = 1000, PAD = 60, FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', BLACK = "10, 10, 11";
   const WHITE = "#fff", SOFT = "#cfcfd4", UP = "#6fdc9a", DOWN = "#ff8f8f", GOOD = "#35e08a", BAD = "#ff4646";
@@ -68,11 +69,11 @@ self.T2kCard = (() => {
     c.fillStyle = low; c.fillRect(0, 700, W, 300);
   }
   // icons: the paths of the badges, on a 16 x 16 grid, or a number (js/t2klist.js); gives where they end
-  function badges(c, icons, x, y, r = 19) {
+  function badges(c, icons, x, y, r = 20) {
     for (const d of icons) {
       c.fillStyle = "rgba(255, 255, 255, .16)"; c.strokeStyle = "rgba(255, 255, 255, .75)"; c.lineWidth = 2; c.beginPath(); c.arc(x + r, y, r, 0, 7); c.fill(); c.stroke();
-      if (/^\d+$/.test(d)) text(c, d, x + r, y + 7, { size: 19, weight: 800, align: "center" });
-      else { c.save(); c.translate(x + r - 11.2, y - 11.2); c.scale(1.4, 1.4); c.strokeStyle = WHITE; c.lineWidth = 1.7; c.lineCap = c.lineJoin = "round"; c.stroke(new Path2D(d)); c.restore(); }
+      if (/^\d+$/.test(d)) text(c, d, x + r, y + 8, { size: 22, weight: 800, align: "center" });
+      else { c.save(); c.translate(x + r - 12.8, y - 12.8); c.scale(1.6, 1.6); c.strokeStyle = WHITE; c.lineWidth = 1.7; c.lineCap = c.lineJoin = "round"; c.stroke(new Path2D(d)); c.restore(); }
       x += 2 * r + 10;
     }
     return x - 10;
@@ -81,15 +82,16 @@ self.T2kCard = (() => {
   function draw({ s, years, img, icons = [], next }) {
     const canvas = new OffscreenCanvas(W, H), c = canvas.getContext("2d"), mid = { align: "center" };
     back(c, img);
-    font(c, 40, 800); const title = c.measureText(s.t).width > 860 ? s.t.replace(/\s*\([^)]*\)\s*$/, "") || s.t : s.t;      // too long: rather without what's between brackets
     record(c, W / 2, 603);
-    badges(c, icons, (W - icons.length * 48 + 10) / 2, 354);
-    text(c, `#${fmt(s.p.at(-1))}`, W / 2 - 42, 438, { size: 48, weight: 800, align: "right" });
-    moved(c, s, W / 2 + 42, 438, 42);
-    text(c, title, W / 2, 487, { ...mid, size: 54, weight: 800, max: 860, min: 36 });
-    text(c, s.a, W / 2, 525, { ...mid, size: 32, weight: 600, max: 860, min: 26 });
+    const place = `#${fmt(s.p.at(-1))}`, gap = 22;                // one row: the place, the change and the badges that still fit
+    font(c, 50, 800); const left = c.measureText(place).width + gap, both = left + moved(new OffscreenCanvas(1, 1).getContext("2d"), s, 0, 0, 42);
+    const wide = (n) => (n ? gap + n * 50 - 10 : 0); while (icons.length && both + wide(icons.length) > 450) icons = icons.slice(0, -1);
+    const x = (W - both - wide(icons.length)) / 2;
+    text(c, place, x, 380, { size: 50, weight: 800 });
+    moved(c, s, x + left, 380, 42);
+    badges(c, icons, x + both + gap, 364);
     graph(c, s, years);
-    if (next) text(c, `Next up: ${next.t} – ${next.a}`, W / 2, 884, { ...mid, size: 36, weight: 600, max: 840, min: 26 });
+    if (next) text(c, `Next up: ${next.t} – ${next.a}`, W / 2, 925, { ...mid, size: 32, weight: 600, max: 780, min: 24 });
     return canvas;
   }
   const cover = async (hash) => { try { return await createImageBitmap(await (await fetch(`https://cdn-images.dzcdn.net/images/cover/${hash}/500x500-000000-80-0-0.jpg`, { referrerPolicy: "no-referrer", credentials: "omit" })).blob()); } catch { return null; } };
@@ -98,6 +100,11 @@ self.T2kCard = (() => {
   try { const asked = new URLSearchParams(location.search).get("card"); if (asked) asked !== "off" ? localStorage.setItem(KEY, "on") : localStorage.removeItem(KEY); } catch {}
   const on = () => { try { return Boolean(localStorage.getItem(KEY)); } catch { return false; } };
   let last = null;                                              // the address of the picture that's on; the one before is let go
+  // The title: the place goes first and then the change, as far as they fit in the pill together with the song and the artist
+  function words(s) {
+    const d = change(s), place = `#${fmt(s.p.at(-1))}`, by = d.word || (d.by ? `${d.by > 0 ? "▲" : "▼"}${fmt(Math.abs(d.by))}` : "");
+    return [[place, by], [place]].map((x) => [...x.filter(Boolean), s.t].join(" ")).find((t) => t.length + 3 + s.a.length <= 34) || s.t;
+  }
   // Once per song: { title, artist, src } or null (off, or it can't be drawn: then the cover stays)
   async function make(s, years, url, { icons, next } = {}) {
     if (!on()) return null;
@@ -106,8 +113,8 @@ self.T2kCard = (() => {
       const blob = await draw({ s, years, img, icons, next }).convertToBlob({ type: "image/jpeg", quality: 0.85 }), src = URL.createObjectURL(blob), old = last;
       img?.close?.();
       last = src; if (old) setTimeout(() => URL.revokeObjectURL(old), 30000);
-      return { title: "\u200b", artist: "\u200b", src };      // nothing to see, but not empty and no space: then the browser or Android puts a name of its own there
+      return { title: words(s), artist: s.a, src };
     } catch (e) { console.warn("The picture of the player: " + e.message); return null; }
   }
-  return { draw, cover, make, on };
+  return { draw, cover, make, on, words };
 })();

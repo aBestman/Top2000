@@ -179,12 +179,12 @@
     li.querySelector(".play")?.remove();                        // opened already: the window got another width
     li.querySelector(".who").insertAdjacentHTML("afterbegin", `<button type="button" class="play" data-play aria-label="Play ${esc(s.t)} on Spotify" title="Play on Spotify"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg></button>`);
     more.offsetHeight;                                          // so that it unfolds instead of popping open
-    li.classList.add("on");
+    li.classList.add("on"); li.classList.toggle("ranked", Boolean(li.querySelector(".nl")));
     li.querySelector(".open").setAttribute("aria-expanded", true);
   }
   function fold(li, now, L = T) {
     const more = li.querySelector(".more");
-    li.classList.remove("on");
+    li.classList.remove("on", "ranked");
     li.querySelector(".nl")?.remove();
     li.querySelector(".open").setAttribute("aria-expanded", false);
     li.querySelector(".who").textContent = L.songs[li.dataset.id].a;
@@ -361,8 +361,7 @@
   // ---------------------------------------------------------------- broadcast hours
   // T.hours[year] = { last: "2026-12-31T23", from: [1, 10, …] }: the last hour on air (Dutch time) and the first
   // position of every hour, going back one hour each time. #1 is played last.
-  const HOURS = "t2k-broadcast";                              // ("t2k-hours" was the old button: on for everyone again)
-  let timed = localStorage.getItem(HOURS) !== "0";              // on unless you turned it off (Settings)
+  // The list goes hour by hour as long as the Top 2000 is on air, and is a plain list the rest of the year.
   const airs = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" }), date = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long" });
   const top = () => (kind === "own" ? kept.t2k.T : T);          // the Top 2000 itself, also when your own list is on screen
   const hoursOf = (y) => (kind === "own" ? null : airHours(y));
@@ -378,11 +377,6 @@
     }
     return airs.get(y);
   }
-  $("#hours").addEventListener("change", (e) => {
-    timed = e.target.checked;
-    localStorage.setItem(HOURS, timed ? "1" : "0");
-    if (hoursOf(year) && !artist) inPlace(draw, timed ? 62 : 14); else draw();
-  });
 
   // ---------------------------------------------------------------- live: the hour that's on air now
   // On the DEV address (localhost) it's always Monday 28 December 14:30 of the newest edition with hours when the
@@ -555,16 +549,23 @@
     next.addEventListener("click", () => { ahead++; if (T) onAir(); });
     slow.addEventListener("click", () => { const on = slow.getAttribute("aria-pressed") !== "true"; slow.setAttribute("aria-pressed", on); T2kMini.pace(on ? 0.25 : 1); T2kFlow.pace(on ? 0.25 : 1); });
   }
-  setInterval(listen, 20000); setTimeout(listen, 1500);
-  document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { onAir(); listen(); } });
+  const season = () => { if (T && !view && kind === "t2k" && !artist && hoursOf(year) && Boolean(airing()) !== document.body.classList.contains("timed")) inPlace(draw); };      // it began or ended while the page was open
+  setInterval(() => { season(); listen(); }, 20000); setTimeout(listen, 1500);
+  document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { season(); onAir(); listen(); } });
   $("#live").addEventListener("click", () => {
     const l = airing();
     if (!l) return onAir();
     leave();
-    if (l.year !== year) setYear(l.year);
-    filter = null; artist = null; opened = null; timed = true;
-    localStorage.setItem(HOURS, "1");
-    draw();
+    if (l.year === year && !filter && !artist && document.body.classList.contains("timed")) {      // the list is there already: drawing 2,000 rows again would hold up the way to the song
+      const li = opened !== null && $(`.song[data-id="${opened}"]`);
+      opened = null;
+      if (li) fold(li, true);
+      onAir();
+    } else {
+      if (l.year !== year) setYear(l.year);
+      filter = null; artist = null; opened = null;
+      draw();
+    }
     for (const a of $("#badges").getAnimations()) a.finish();      // the bar may still be shrinking: the middle is measured from it
     const li = $(".song.airs"), top = middle(li);
     scrollBy(0, li.getBoundingClientRect().top - top);
@@ -601,8 +602,7 @@
     const ids = a ? a.now : f ? f.now : [...T.byYear[yi]].filter((id) => id >= 0);
     // In groups of 50: the browser skips whole groups that are off screen (glass.css). Per row that was 4 times slower.
     let html = "";
-    const blocks = !a && timed && hoursOf(year);
-    $("#hours").checked = timed;
+    const blocks = !a && airing() && hoursOf(year);
     document.body.classList.toggle("timed", Boolean(blocks));
     if (blocks) {
       let i = 0;
@@ -765,7 +765,7 @@
   }
   function drawSort() {
     const box = $("#badges"), open = sorting && !artist, b = $("#sort"), yi = T.years.indexOf(year);
-    box.hidden = !open; b.hidden = Boolean(artist);
+    box.hidden = !open; b.hidden = Boolean(artist); bar.classList.toggle("open", open);
     b.setAttribute("aria-expanded", open); b.classList.toggle("lit", Boolean(filter?.label || (kind === "own" && filter?.voter)));
     document.body.classList.toggle("own", kind === "own");
     if (!open) return;
@@ -776,7 +776,7 @@
     box.innerHTML = [names, has].filter((g) => g.length).map((g) => `<div class="lines">${g.join("")}</div>`).join("");
     for (const g of box.children) T2kYou.lines(g);
   }
-  $("#sort").addEventListener("click", () => { const p = place(); sorting = !sorting; drawSort(); putBack(p); });
+  $("#sort").addEventListener("click", () => { const p = place(); sorting = !sorting; drawSort(); putBack(p); high(); });
   $("#badges").addEventListener("click", (e) => {
     const b = e.target.closest(".badge");
     if (!b) return;
@@ -990,6 +990,12 @@
   // filter on a backdrop; elsewhere the bar is plain frosted glass.
   const bar = $("#bar"), RIM = 22;
   function lens() {
+    clearTimeout(lens.later);
+    if (swelling()) {                                           // on the way the picture only stretches along; a new one takes too long to make for every step
+      for (const el of [$("#lens"), $("#lensMap")]) el.setAttribute("height", bar.offsetHeight);
+      lens.later = setTimeout(lens, 120);
+      return;
+    }
     const w = Math.round(bar.offsetWidth), h = Math.round(bar.offsetHeight), r = Math.min(h / 2, parseFloat(getComputedStyle(bar).borderTopLeftRadius) || 0);
     if (!w || !h) return;
     const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -1009,7 +1015,23 @@
     $("#lensMap").setAttribute("href", c.toDataURL());
     bar.classList.add("lens");
   }
-  new ResizeObserver(() => document.documentElement.style.setProperty("--bar", bar.offsetHeight + "px")).observe(bar);   // songs scroll to just under it
+  // How high it is, for what stays under it: the page (scroll-padding) and the headings of the hours, by a rule of their own. Not by a variable on the
+  // page: all 2,000 rows would be worked out again. While the badges unfold it's said once, at the start: as high as it's going to be (the headings
+  // slide along, glass.css).
+  const pinned = document.head.appendChild(document.createElement("style")).sheet;
+  pinned.insertRule(".hour > h2 { top: 132px; }");
+  const swelling = () => $("#badges").getAnimations().some((a) => a.transitionProperty === "height" && a.playState === "running");
+  let tall = 0;
+  function high() {
+    const way = swelling() ? $("#badges").getAnimations().map((a) => [a, a.currentTime]) : [];
+    for (const [a] of way) a.currentTime = a.effect.getComputedTiming().endTime - 0.01;
+    const h = bar.offsetHeight;
+    for (const [a, t] of way) a.currentTime = t;
+    if (h === tall) return;
+    tall = h; document.documentElement.style.scrollPaddingTop = `${h}px`; pinned.cssRules[0].style.top = `${h + 16}px`;
+  }
+  let settled = 0;
+  new ResizeObserver(() => { clearTimeout(settled); if (swelling()) settled = setTimeout(high, 120); else high(); }).observe(bar);
   if (navigator.userAgentData?.brands.some((b) => b.brand === "Chromium")) new ResizeObserver(lens).observe(bar);
 
   // ---------------------------------------------------------------- two lists: the Top 2000 and your own

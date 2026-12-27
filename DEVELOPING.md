@@ -33,6 +33,7 @@ py -I tools/test.py                    everything: every page of Wrapped for six
 py -I tools/test.py wrapped lists      only these (--list: all of them)
 py -I tools/test.py --own              with data/own-test.json instead of the made-up voters
 py -I tools/test.py speed              how fast it is, on a slowed-down processor
+py -I tools/frames.py                  what every movement costs to draw, as sharp as a phone (after a change to something that moves)
 ```
 **Did a change move anything it shouldn't?** Make pictures before and after, and let it say which pages look different:
 ```
@@ -71,10 +72,12 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
 
 ## The page
 - **The look**: glass.css (rules at the top), for the whole page.
+  No `:has()` on the list or the bar, and never `[hidden]` inside one: the browser then goes through all 2,000 rows whenever anything appears or goes
+  (20 ms on a phone, every time). A class set in js does the same for nothing (`taps`, `ranked`, `hosts`, `open`).
   Long lists go in groups of 50 with `content-visibility` on the group: per row it scrolled much slower.
 - **Broadcast hours** (`hours` in data/top2000.json, per edition): `last` = the last hour on air (Dutch time), `from` =
   the first position of each hour, one hour back each time. Read from the headings on nporadio2.nl/top2000 (2021-2026;
-  25 Dec 00:00 to 31 Dec 24:00, 168 hours each; NPO has none for 2020 and 2010). They come along when the Top 2000 tools read the list from nporadio2.nl; NPO's spreadsheet doesn't have them. Shown unless turned off in Settings (`t2k-broadcast`).
+  25 Dec 00:00 to 31 Dec 24:00, 168 hours each; NPO has none for 2020 and 2010). They come along when the Top 2000 tools read the list from nporadio2.nl; NPO's spreadsheet doesn't have them. Shown while the Top 2000 is on air (`airing()`); the rest of the year it's a plain list.
 - **The song on air** (`playing` in js/t2klist.js) is worked out from the list, not read from NPO (their site can't be read from another website): the hour,
   the order in it and `seconds` in data/top2000.json (per edition: the length of #1, #2, …; written by `song_lengths.py <year>` of the yearly tools; without it every song counts the same).
   With a Raspberry Pi (or another computer that's always on) it's the real song: `pi/radio2.py` reads Radio 2's public home page when somebody asks
@@ -94,8 +97,10 @@ Dev mode is still there for everybody (the small switch at the bottom left). To 
   within 20 seconds; `hold: true` tells the app not to count on by itself. Against false alarms (commercials, rap): after the news only a recognised song counts, and talking ends a song early only when that song was recognised. With the radio on in the app the song changes 22 seconds later (`BEHIND`), because a stream you start runs that much behind. Only numbers are kept, for 15 minutes. Needs ffmpeg and numpy on the Pi (setup.sh).
 - **The player of the phone** (notification, lock screen; `state()` in js/t2kradio.js, `about()` in js/t2klist.js): place, up or down, song, artist and who voted. No bar (`setPositionState`): moving it breaks a live stream. A web page can't add buttons of its own there.
   If the sound stops with the screen off: Android's battery setting of the browser has to be Unrestricted.
-  On trial (js/t2kcard.js): a drawn picture in place of the cover and the words (title, artist, place, badges, graph, what comes next). Off, unless a device opened the page once with `?card=on`; `?card=off` ends it. One picture for the lock screen and the quick panel, by the measures of Samsung's.
+  On trial (js/t2kcard.js): a drawn picture in place of the cover (place, change, badges, graph, what comes next). The song is in the words, in short: place and change only go in front if it all fits in the pill at the bottom of the screen (`words()`). Off, unless a device opened the page once with `?card=on`; `?card=off` ends it. One picture for the lock screen and the quick panel, by the measures of Samsung's.
 - **How things move** (everywhere but on Wrapped): as drops of one liquid, js/t2kflow.js. Shapes are fields that melt together, `trace()` draws their outline, everything is on springs and can turn round at any moment. `pour(el, { seat, spot })` lets a panel that's shown with `hidden` or `open` flow out of what it belongs to (menu, results and settings out of the bar, a message out of the tabs, the arrow out of Live) and back; it watches the attribute, so the rest of the code only shows and hides. The glass on the tabs is `drop` in js/t2klist.js: the list is only redrawn once it has landed, so that nothing stalls on the way, and a big list you leave is kept to be put back (`show()`). The simple things are one block in glass.css. All off with reduced motion. "Slow" on localhost slows it all down.
+  Light enough for a phone: nothing blurs while it moves (a nearly solid colour, glass again when it lands), the outline is the only thing that changes per picture, what fades has a layer
+  of its own (`will-change`) so its shadows aren't drawn again, and nothing moves forever: the red dots beat once in 6 seconds. test.py draws at one pixel per point, so there it always looks smooth.
 - **The player** (js/t2kmini.js): one thing in two shapes. The card (`#mini`) sits in the Top 2000 itself, in the row of the song that's on (`.song.airs`; `T2kMini.put()` from `onAir()`, and `home()` before the list is drawn again). Off screen it's the bar (`#drop`), as high as the tabs, right above them and as wide as a row of the list:
   place, title, artist, change and pause; a tap leads back to the song. In between it's a drop: its top, bottom and sides are three springs that follow both places every frame, so it can turn round halfway. Live is only there when the card isn't on screen. The next song: the card stays where it is on the screen, and off screen nothing you look at moves.
   The bar only comes once the radio is on (then also on the friends' list and Stats, and after a pause until you've seen the card again). The next song: its row and the card run together as two drops, the new one drinks the old one through a neck, and the list scrolls along (`climb()`; `turn()` in the bar). On localhost **Next song** and **Slow** show it without waiting (not with `?dev=0`). Text on a cover has a soft edge, no outline (`.art::after` and the lines below it): try changes on a white cover. Before that the card shrinks into the Live button: Live, then play, is how you start it. `airHours()` and `top()` in js/t2klist.js are about the Top 2000 whatever list is on screen. Covers:

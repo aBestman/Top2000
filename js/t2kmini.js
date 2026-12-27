@@ -36,7 +36,7 @@ window.T2kMini = (() => {
       if (next && bar) turn();
       shown = id;
       $("#miniPlace").textContent = place || "";
-      $("#dropText").innerHTML = s ? `<b>${place}</b><strong>${esc(s.song.t)}</strong> – ${esc(s.song.a)}` : "<strong>NPO Radio 2</strong>";
+      $("#dropText").innerHTML = s ? `<b>${place}</b><span class="run"><span><strong>${esc(s.song.t)}</strong> – ${esc(s.song.a)}</span></span>` : "<strong>NPO Radio 2</strong>";
       const to = $("#miniSp");
       if (s) { to.href = T2kLink.find(s.song); T2kLink.view(s.song).then((url) => { if (shown === id) to.href = url; }).catch(() => {}); }      // only shows it: the radio goes on
       drawn = art(s, Boolean(next && seen && leaving)); leaving = false;
@@ -113,6 +113,7 @@ window.T2kMini = (() => {
       scrollBy(0, to.getBoundingClientRect().top - b.top);       // the browser may have kept another row in its place
       const d2 = was.getBoundingClientRect().top - to.getBoundingClientRect().top, end0 = d + S, end1 = d2 + h2;      // where the lower one begins and ends, before and after
       const rest = [...from].filter(([x]) => x !== was).map(([x, top]) => ({ x, off: top - x.getBoundingClientRect().top }));
+      for (const r of rest) r.x.style.willChange = "translate";
       const gap0 = (d - b.height) / 2, gap1 = (d2 - H) / 2, seam0 = b.height + gap0, seam1 = H + gap1, HOLD = 0.5, TOUCH = 0.52, flow = { p: 0, v: 0 }, roll = { p: 0, v: 0 }, neck = { p: 0, v: 0 };
       const spring = (e, to, k, z, dt) => { for (let i = 0; i < 6; i++) { e.v += (k * (to - e.p) - 2 * z * Math.sqrt(k) * e.v) * dt / 6; e.p += e.v * dt / 6; } };
       let t = 0, came = Infinity, last = 0, free = performance.now() - touched < 900, id = 0, off = 0;      // off: since when they're apart again
@@ -120,7 +121,7 @@ window.T2kMini = (() => {
       for (const e of hands) addEventListener(e, stop, { passive: true, capture: true });      // you scroll yourself
       const end = climbing = () => {
         climbing = null; cancelAnimationFrame(id); stage.remove(); to.classList.remove("climbs"); was.style.removeProperty("opacity");
-        for (const r of rest) r.x.style.removeProperty("translate");
+        for (const r of rest) for (const k of ["translate", "will-change"]) r.x.style.removeProperty(k);
         for (const e of hands) removeEventListener(e, stop, { capture: true });
       };
       const paint = (now) => {
@@ -163,12 +164,12 @@ window.T2kMini = (() => {
       paint(performance.now());
     };
   }
-  // A line that's too long for the bar shows its end once, and goes back.
+  // A title and artist too long for the bar show their end once, and go back; the place stays where it is.
   let rolling = null;
   function roll() {
     rolling?.cancel(); rolling = null;
-    const text = $("#dropText"), over = text.offsetWidth - $("#dropGo").clientWidth;
-    if (!text.offsetWidth || over < 8 || still()) return;
+    const text = $("#dropText .run > span"), over = text ? text.offsetWidth - text.parentNode.clientWidth : 0;
+    if (over < 8 || still()) return;
     const ms = 5200 + over * 44, a = 2200 / ms, b = 1 - 1500 / ms;
     rolling = text.animate([{ translate: "0" }, { translate: "0", offset: a, easing: "ease-in-out" }, { translate: `${-over}px`, offset: a + (b - a) * 0.62 }, { translate: `${-over}px`, offset: b, easing: "ease-in-out" }, { translate: "0" }], ms);
   }
@@ -202,11 +203,11 @@ window.T2kMini = (() => {
     const cut = !li?.isConnected || !row;
     if (row !== li && climbing) climbing();
     li = row; may = x;
-    if (row && box.parentNode !== row) row.append(box);
+    if (row && box.parentNode !== row) { box.parentNode.classList.remove("hosts"); row.append(box); row.classList.add("hosts"); }
     if (!row) home();
     draw(); check(cut);
   }
-  function home() { climbing?.(); if (box.parentNode !== $("#miniHome")) $("#miniHome").append(box); }
+  function home() { climbing?.(); if (box.parentNode !== $("#miniHome")) { box.parentNode.classList.remove("hosts"); $("#miniHome").append(box); } }
 
   // ---------------------------------------------------------------- the drop
   // Its top, its bottom and its sides are three springs between the bar (0) and the card (1). The end that's nearest to where it goes leads, the
@@ -217,7 +218,7 @@ window.T2kMini = (() => {
   function rest(had) {                                           // no movement (anymore)
     cancelAnimationFrame(frame); frame = 0;
     for (const e of Object.values(edge)) { e.p = seen ? 1 : 0; e.v = 0; }
-    drop.classList.remove("moving", "red"); drop.removeAttribute("style"); $("#dropLine").removeAttribute("style"); $("#dropArt").removeAttribute("style");
+    drop.classList.remove("moving", "red"); box.style.willChange = ""; drop.removeAttribute("style"); $("#dropLine").removeAttribute("style"); $("#dropArt").removeAttribute("style");
     box.style.opacity = seen ? "" : 0; $("#live").style.opacity = "";
     drop.hidden = !bar;
     if (bar && had === false && !still()) drop.animate([{ scale: ".3 .8", opacity: 0, transformOrigin: "50% 100%" }, { scale: "1.04 .94", opacity: 1, offset: 0.55, transformOrigin: "50% 100%" }, { scale: "1", opacity: 1, transformOrigin: "50% 100%" }], { duration: 340, easing: "cubic-bezier(.2, .8, .3, 1)" });
@@ -225,7 +226,8 @@ window.T2kMini = (() => {
   }
   function run() {
     climbing?.();
-    drop.hidden = false; drop.classList.add("moving"); drop.classList.toggle("red", red);
+    drop.hidden = false; drop.classList.add("moving"); box.style.willChange = "opacity";      // on a sheet of its own, or its shadows are drawn again for every picture
+    drop.classList.toggle("red", red);
     if (!frame) { last = 0; frame = requestAnimationFrame(step); }
   }
   function step(now) {
@@ -245,7 +247,7 @@ window.T2kMini = (() => {
       opacity: Math.min(1 - clip((way - 0.72) / 0.24), red ? clip(way * 9) : 1) });
     if (red) $("#live").style.opacity = 1 - clip(way * 6);
     drop.style.setProperty("--wet", clip(Math.min(way, 1 - way) * 3.2 + long).toFixed(3));
-    Object.assign($("#dropLine").style, { opacity: clip(1 - way * 3.4), filter: `blur(${(clip(way * 3) * 7).toFixed(1)}px)`, bottom: up ? "0" : "auto", top: up ? "auto" : "0" });
+    Object.assign($("#dropLine").style, { opacity: clip(1 - way * 4), bottom: up ? "0" : "auto", top: up ? "auto" : "0" });
     $("#dropArt").style.opacity = red ? clip((way - 0.12) * 2) : mix(1, 0.55, clip(long * 2));
     box.style.opacity = clip((way - 0.55) / 0.35);
     frame = requestAnimationFrame(step);

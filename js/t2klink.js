@@ -475,7 +475,7 @@ window.T2kLink = (() => {
   function tapPlays() {
     const b = $("#tapPlay"), can = linked() && now.guest !== false, on = can && read(AUTO) === true;
     b.hidden = !can; b.setAttribute("aria-pressed", on);
-    document.body.classList.toggle("tapplays", on);
+    document.body.classList.toggle("tapplays", on); document.body.classList.toggle("taps", can);
   }
   function drawSpotify() {
     const on = linked(), tr = now.track;

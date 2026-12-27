@@ -130,7 +130,7 @@ const JOBS = {
     click('[data-has="new"]'); click("#sort"); await wait(60);
     ok("broadcast hours are there", $(".hour > h2 b"));
     { const can = (e) => getComputedStyle(e).userSelect; ok("words on the page can't be selected, what you type can", can($(".song")) === "none" && can($("#title")) === "none" && can($("#q")) === "text"); }
-    click("#gear"); ok("settings open", $("#settings").open); same("the parts of it", $$("#settings section:not([hidden]) h3").map((x) => x.textContent).filter((x) => !/^(Combine|Notif)/.test(x)), ["Look", "Lists", "Connections"]); ok("Connections folded, and says who's connected", !$("#conn").open && /^(None yet|.* connected)$/.test($("#connText").textContent) && !$("#spOn").offsetWidth); click("#conn summary"); await wait(30); ok("and opens", $("#conn").open && $("#spText").offsetWidth); click("#hours"); await wait(80); ok("hours off: plain groups", !$(".hour") && rows().length === 2000); click("#hours"); await wait(80); ok("hours on again", $(".hour")); click("#closeSet");
+    click("#gear"); ok("settings open", $("#settings").open); same("the parts of it", $$("#settings section:not([hidden]) h3").map((x) => x.textContent).filter((x) => !/^(Combine|Notif)/.test(x)), ["Lists", "Connections"]); ok("Connections folded, and says who's connected", !$("#conn").open && /^(None yet|.* connected)$/.test($("#connText").textContent) && !$("#spOn").offsetWidth); click("#conn summary"); await wait(30); ok("and opens", $("#conn").open && $("#spText").offsetWidth); click("#closeSet");
     { const h = (i) => $$(".heart")[i], id = (i) => rows()[i].dataset.id, two = [id(3), id(7)]; ok("no song is liked yet", !$('.heart[aria-pressed="true"]'));
       click(h(3)); click(h(7)); click(h(9)); click(h(9)); ok("a heart marks the song, and off again", $$('.heart[aria-pressed="true"]').length === 2 && !$(".song.on")); click("#sort"); same("the filter knows how many", $('[data-has="liked"] small').textContent, "2");
       click('[data-has="liked"]'); await wait(60); same("only the liked ones", rows().map((r) => r.dataset.id), two); same("in the address", q("label"), "liked"); same("kept on this device", JSON.parse(localStorage["t2k-likes"]).length, 2); click('[data-has="liked"]'); click("#sort"); await wait(60); }
@@ -437,6 +437,11 @@ const JOBS = {
   },
 
   // ---------------------------------------------------------------- how fast: the middle one of a few times, in ms
+  async summer() {
+    await ready(); await wait(300);
+    ok("not on air: a plain list", !$(".hour") && !document.body.classList.contains("timed") && rows().length === 2000 && $$(".group").length === 40);
+    ok("no Live, no player", $("#live").hidden && $("#drop").hidden && !$(".song .mini")); ok("and nothing about it in Settings", !$("#hours"));
+  },
   async speed() {
     const ms = async (what, n, f, before = () => {}) => { const all = []; for (let i = 0; i < n; i++) { await before(i); await wait(120); const t0 = performance.now(); await f(i); $("#page").offsetHeight; all.push(performance.now() - t0); } checks.push([what, true, `${Math.round(all.sort((a, b) => a - b)[n >> 1])} ms`]); };
     await ready(); await wait(500);
@@ -527,7 +532,7 @@ const JOBS = {
     { const head = $("#mini header"), fits = () => head.scrollWidth <= head.clientWidth && $("#miniLike").getBoundingClientRect().right <= card.getBoundingClientRect().right - 8; ok("the play button says it's the radio", $("#miniPlay").textContent.trim() === "Radio 2" && $("#miniPlay").offsetWidth > 95 && fits()); }
     click("#miniPlay"); await wait(50); ok("play: the radio is on, here and in the bar", T2kRadio.on() && ["#miniPlay", "#dropPlay"].every((x) => $(x).getAttribute("aria-pressed") === "true"));
     await away(); { const r = drop.getBoundingClientRect(), dock = $("#tabs").getBoundingClientRect(); same("off screen: a bar as big as the tabs, above them", [Math.round(r.width), Math.round(r.height), Math.round(r.left), r.bottom < dock.top], [Math.round(dock.width), Math.round(dock.height), Math.round(dock.left), true]); }
-    ok("one line: place, title, artist and the change", $("#dropText").textContent === `#${p0.toLocaleString("en-GB")}${s0.t} – ${s0.a}` && $("#dropChg").children.length === 1 && $("#dropText").offsetHeight < 30, $("#dropText").textContent); ok("and Live", !$("#live").hidden); click("#dropGo"); ok("tap it: to the song", await until(here));
+    ok("one line: place, title, artist and the change", $("#dropText").textContent === `#${p0.toLocaleString("en-GB")}${s0.t} – ${s0.a}` && $("#dropChg").children.length === 1 && $("#dropText").offsetHeight < 30, $("#dropText").textContent); ok("and Live", !$("#live").hidden); { const b = $("#dropText b"), x = b.getBoundingClientRect().left, run = $("#dropText .run > span"), a = run.animate([{ translate: "-60px" }, { translate: "-60px" }], 1000); ok("only title and artist roll, the place stays", b.getBoundingClientRect().left === x && run.getBoundingClientRect().left < $("#dropText .run").getBoundingClientRect().left && !run.contains(b)); a.cancel(); } click("#dropGo"); ok("tap it: to the song", await until(here));
     click("#miniLike"); ok("a heart here is one in the list", $(`.song[data-id="${s0.id}"] .heart`).getAttribute("aria-pressed") === "true"); click("#miniLike");
     await away(); ok("scrolled away: small again, the radio goes on", small() && T2kRadio.on() && card.inert && !$("#live").hidden); scrollBy(0, -1500); ok("and back: the card", await until(here)); await away(-1500); ok("the other way too", small());
     click("#dropPlay"); await wait(50); ok("pause in the bar: it stays, to go on", !T2kRadio.on() && small()); click("#dropPlay"); click("#live"); ok("Live leads to it too", await until(here));

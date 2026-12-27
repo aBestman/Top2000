@@ -85,8 +85,9 @@ window.T2kWorld = (() => {
       put(g); g.globalAlpha = .15; land(g, w, k, view); paint(g, .45);      // the dark: you can just see there's a world
       x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.clearRect(0, 0, lit.width, lit.height);
       x.fillStyle = `rgba(255, 255, 255, ${.075 * (1 - z)})`; x.fillRect(0, 0, lit.width, lit.height);
-      put(x); x.globalAlpha = mid(1, .6, z); land(x, w, k, view); paint(x, 1);
-      const r = mid(R, Math.hypot(W, H), z * z), light = x.createRadialGradient(px, py, 0, px, py, r);
+      const r = mid(R, Math.hypot(W, H), z * z), rim = (r + 3) / k, lamp = [Math.max(view[0], lx - rim), Math.max(view[1], ly - rim), Math.min(view[2], lx + rim), Math.min(view[3], ly + rim)];      // outside the light it's wiped out below
+      put(x); x.globalAlpha = mid(1, .6, z); land(x, w, k, lamp); paint(x, 1);
+      const light = x.createRadialGradient(px, py, 0, px, py, r);
       light.addColorStop(0, "#000"); light.addColorStop(.86, "#000"); light.addColorStop(1, "transparent");
       x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = "destination-in"; x.fillStyle = light; x.fillRect(0, 0, W, H);
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(lit, 0, 0);

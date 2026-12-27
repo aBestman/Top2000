@@ -30,8 +30,14 @@
   // leading "the". Letters that aren't "a letter + accent" are written out (BLØF = Blof, Æ = ae, ß = ss).
   const LETTERS = { ø: "o", Ø: "o", æ: "ae", Æ: "ae", œ: "oe", Œ: "oe", ß: "ss", ł: "l", Ł: "l", đ: "d", Đ: "d", ı: "i" };
   const PLAIN = /^[ -~]*$/;                                     // nothing but letters, digits and marks of a plain keyboard: most names, and much quicker
+  const folded = new Map();                                     // every name and title comes by a few times
   function fold(s) {
     s = String(s);
+    let f = folded.get(s);
+    if (f === undefined) folded.set(s, (f = foldNew(s)));
+    return f;
+  }
+  function foldNew(s) {
     if (PLAIN.test(s) && !s.includes("/\\")) return s.toLowerCase().replace(/&/g, " and ").replace(/['`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     return s.replace(/\s*(?:Λ|\/\\|∧)\s*/g, " & ").replace(/[øØæÆœŒßłŁđĐı]/g, (c) => LETTERS[c]).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/&/g, " and ")
       .replace(/['’‘`´]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -53,12 +59,13 @@
   function titleIndex(items, artistOf, titleOf) {
     const byBase = new Map(), byArtist = new Map();
     for (const it of items) {
-      for (const k of titleKeys(titleOf(it))) {
+      const keys = titleKeys(titleOf(it));
+      for (const k of keys) {
         if (!byBase.has(k)) byBase.set(k, []);
         if (!byBase.get(k).includes(it)) byBase.get(k).push(it);
       }
       it.fa = foldArtist(artistOf(it)); it.parts = artistParts(artistOf(it)); it.ft = fold(titleOf(it));
-      it.tk = titleKeys(titleOf(it))[0] || "";
+      it.tk = keys[0] || "";
       if (!byArtist.has(it.fa)) byArtist.set(it.fa, []);
       byArtist.get(it.fa).push(it);
     }

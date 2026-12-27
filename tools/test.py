@@ -27,6 +27,7 @@ JOBS = {
     "spotify": ("spotify", {}, "phone", {"link": True}),
     "ring": ("ring", {}, "phone", {}),
     "radio": ("radio", {}, "phone", {"also": "&radio=https://pi.test/&now=2026-12-28T14:30"}),
+    "summer": ("summer", {}, "phone", {"also": "&now=2026-07-01T12:00"}),      # not on air: no hours, no Live
     "together": ("together", {}, "phone", {"host": "127.0.0.1"}),
     "music": ("music", {}, "phone", {}),
     "moving": ("moving", {}, "phone", {"link": True}),

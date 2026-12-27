@@ -3,6 +3,8 @@
 // any moment without a jump. The glass on the tabs (js/t2klist.js) uses the same; the player has its own (js/t2kmini.js).
 // pour(el, ...): el, a panel that's shown and hidden with `hidden` or `open`, grows out of what it belongs to, holds on to it by a neck, lets go,
 // and runs back into it when it closes. Nothing else needs to know: el itself is there, or gone, at once.
+// Light enough for a phone: while it moves there's no blur behind it (a phone blurs the whole screen again for every picture) but a nearly solid
+// colour, which clears up into glass when it lands; and per picture only the outline changes, nothing is measured or laid out again.
 window.T2kFlow = (() => {
   const clip = (x) => Math.max(0, Math.min(1, x)), mix = (a, b, x) => a + (b - a) * x, smooth = (x) => { const q = clip(x); return q * q * (3 - 2 * q); }, n = (v) => Math.round(v * 100) / 100;
   const still = () => document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -48,34 +50,45 @@ window.T2kFlow = (() => {
   let pace = SPEED;
   function pour(el, { seat, spot, under = false, step = 5 }) {
     const top = el.tagName === "DIALOG", shown = () => (top ? el.open : !el.hidden), edges = ["l", "t", "r", "b"];
-    let stage = null, fill, line, rim, e = null, goal = 0, frame = 0, last = 0, home = null, glass = null;
+    let stage = null, fill, line, skin, rim, e = null, goal = 0, frame = 0, last = 0, home = null, glass = null, fresh = false;
     function build() {
       if (stage) return;
       stage = document.createElement("div"); stage.className = "liquid"; stage.setAttribute("aria-hidden", "true");
-      stage.innerHTML = '<div></div><svg><path/></svg>';
-      [fill, line] = stage.children; rim = line.firstElementChild;
+      stage.innerHTML = '<div></div><svg><path/></svg><svg><path/></svg>';
+      fill = stage.children[0]; line = stage.children[2]; skin = stage.children[1].firstElementChild; rim = line.firstElementChild; fresh = true;
       if (top) { stage.popover = "manual"; document.body.append(stage); stage.showPopover(); } else el.before(stage);
-      if (shown() || !glass) { const c = getComputedStyle(el); glass = { position: c.position, zIndex: c.zIndex, backgroundColor: c.backgroundColor, backdropFilter: c.backdropFilter }; }      // (asking when it's just hidden would take it away at once)
+      if (shown() || !glass) { const c = getComputedStyle(el); glass = { position: c.position, zIndex: c.zIndex, solid: c.backgroundColor.replace(/^rgba\((.*), *[\d.]+\)$/, "rgb($1)") }; }      // (asking when it's just hidden would take it away at once)
       const c = glass;
       stage.style.position = top || c.position === "fixed" ? "fixed" : "absolute"; stage.style.zIndex = c.position === "fixed" ? c.zIndex : -1;
-      fill.style.backgroundColor = c.backgroundColor; fill.style.backdropFilter = c.backdropFilter;
+      if (under) fill.style.backgroundColor = c.solid; else skin.style.fill = c.solid;
       el.classList.add("flows");
     }
-    function rest() {
+    function rest(landed) {
       cancelAnimationFrame(frame); frame = 0;
+      if (landed && goal && !under) el.animate([{ backgroundColor: glass.solid }, {}], { duration: 240, easing: "ease-out" });
       stage?.remove(); stage = null; e = null;
       el.classList.remove("flows"); el.style.removeProperty("clip-path"); el.style.removeProperty("opacity");
     }
     const rect = (x) => { const r = x.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+    // The sheet it's drawn on: big enough for all of it, so it needn't change on the way.
+    function sheet(H) {
+      home = H;
+      if (!stage) return H;
+      const { P, from } = H, o = stage.getBoundingClientRect(), B = (H.B = { l: Math.min(P.l, from.l) - 60, t: Math.min(P.t, from.t) - 60, r: Math.max(P.r, from.r) + 60, b: Math.max(P.b, from.b) + 60 });
+      for (const x of [fill, skin.parentNode, line]) Object.assign(x.style, { left: `${n(B.l - o.left)}px`, top: `${n(B.t - o.top)}px`, width: `${n(B.r - B.l)}px`, height: `${n(B.b - B.t)}px` });
+      fresh = false;
+      return H;
+    }
     // Where it is and what it comes out of. dir: which way it goes from there.
     function look() {
+      if (home && stage && !fresh && !under) return home;       // (what it comes out of moves itself only on the button up)
       const P = rect(el);
-      if (P.r - P.l < 1) return home;                            // hidden, in a browser that takes it away at once
+      if (P.r - P.l < 1) return home && sheet(home);              // hidden, in a browser that takes it away at once
       const own = seat?.(), b = spot?.(), S = own?.getClientRects().length ? rect(own) : frame && home ? home.S : null, m = b ? rect(b) : S || P, x = (m.l + m.r) / 2, y = (m.t + m.b) / 2;
       const dir = !S ? null : P.t >= S.b - 1 ? "b" : P.b <= S.t + 1 ? "t" : P.r <= S.l + 1 ? "l" : null, h = Math.min(22, (P.b - P.t) / 2, (P.r - P.l) / 2);
       const X = Math.max(P.l + h, Math.min(P.r - h, x)), Y = Math.max(P.t + h, Math.min(P.b - h, y));
       const from = dir === "b" ? { l: X - h, r: X + h, t: S.b - 2 * h - 4, b: S.b - 4 } : dir === "t" ? { l: X - h, r: X + h, t: S.t + 4, b: S.t + 4 + 2 * h } : dir === "l" ? { l: S.l + 4, r: S.l + 4 + 2 * h, t: Y - h, b: Y + h } : { l: X - h, r: X + h, t: Y - h, b: Y + h };
-      return (home = { P, S, dir, from, h, X, Y, R: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, SR: S ? parseFloat(getComputedStyle(own).borderTopLeftRadius) || 0 : 0 });
+      return sheet({ P, S, dir, from, h, X, Y, R: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, SR: S ? parseFloat(getComputedStyle(own).borderTopLeftRadius) || 0 : 0 });
     }
     function paint(now) {
       const dt = Math.min(0.025, last ? (now - last) / 1000 : 0.012) * pace, H = look();
@@ -88,7 +101,7 @@ window.T2kFlow = (() => {
       }
       const now4 = {}; for (const k of edges) now4[k] = mix(from[k], P[k], e[k].p);
       const least = Math.min(...edges.map((k) => e[k].p)), most = Math.max(...edges.map((k) => e[k].p)), settled = edges.every((k) => Math.abs(goal - e[k].p) < (goal ? 0.0025 : 0.05) && (!goal || Math.abs(e[k].v) < 0.05));
-      if (settled) return rest();
+      if (settled) return rest(true);
       const w = now4.r - now4.l, h = now4.b - now4.t, round = Math.min(w / 2, h / 2, mix(Math.max(R, 74), R, smooth((least - 0.35) / 0.6)));
       const deeper = dir ? round * clip((w - 200) / 100) * (1 - smooth((e[near].p - 0.5) / 0.42)) : 0, sunk = { ...now4 };      // a wide one hangs in its seat with straight sides, and gets its corners there when it lets go
       if (dir) sunk[near] += dir === "b" ? -deeper : deeper;
@@ -102,21 +115,21 @@ window.T2kFlow = (() => {
         const neck = wide < 0.7 ? null : dir === "b" ? box(H.X - wide, a - deep, H.X + wide, Math.max(a, z) + deep, 4) : dir === "t" ? box(H.X - wide, Math.min(a, z) - deep, H.X + wide, a + deep, 4) : box(Math.min(a, z) - deep, H.Y - wide, a + deep, H.Y + wide, 4);
         f = (x, y) => { const c = cut(x, y); let d = body(x, y); if (neck) d = melt(d, neck(x, y), k * 0.8); d = melt(d, seatBox(x, y), k); return under ? Math.max(d, -c - 14, Math.abs(y - (S.t + S.b) / 2) - tall) : Math.max(d, -c, Math.min(S.l, P.l) - x, x - Math.max(S.r, P.r)); };
       }
-      const o = stage.getBoundingClientRect(), pad = 14, u = { l: Math.min(P.l, now4.l), t: Math.min(P.t, now4.t), r: Math.max(P.r, now4.r), b: Math.max(P.b, now4.b) };
+      const B = H.B, pad = 14, u = { l: Math.min(P.l, now4.l), t: Math.min(P.t, now4.t), r: Math.max(P.r, now4.r), b: Math.max(P.b, now4.b) };
       // Only the part of the seat it comes near; there the seat itself is cut off from the outline.
       const X0 = Math.min(u.l, from.l) - pad - 24, Y0 = Math.min(u.t, from.t) - pad, X1 = Math.max(u.r, from.r) + pad + 24, Y1 = Math.max(u.b, from.b) + pad;
       const ends = dir ? box(X0 + step, Y0 + step, X1 - step, Y1 - step, 0) : null, all = ends ? (x, y) => Math.max(f(x, y), ends(x, y)) : f;
-      const d = trace((x, y) => all(x + X0, y + Y0), 0, 0, X1 - X0, Y1 - Y0, step);
-      const at = { left: `${n(X0 - o.left)}px`, top: `${n(Y0 - o.top)}px`, width: `${n(X1 - X0)}px`, height: `${n(Y1 - Y0)}px` };
-      Object.assign(fill.style, at, { clipPath: `path("${d}")` }); Object.assign(line.style, at); rim.setAttribute("d", d);
+      const d = trace((x, y) => all(x + B.l, y + B.t), X0 - B.l, Y0 - B.t, X1 - B.l, Y1 - B.t, step);
+      if (under) fill.style.clipPath = `path("${d}")`; else skin.setAttribute("d", d);
+      rim.setAttribute("d", d);
       if (dir) {                                                 // no line between the neck and its seat
-        const a = S[dir] - (dir === "l" ? X0 : Y0);
-        line.style.clipPath = dir === "b" ? `inset(${n(a)}px -9px -9px)` : dir === "t" ? `inset(-9px -9px ${n(Y1 - Y0 - a)}px)` : `inset(-9px ${n(X1 - X0 - a)}px -9px -9px)`;
+        const a = S[dir] - (dir === "l" ? B.l : B.t);
+        line.style.clipPath = dir === "b" ? `inset(${n(a)}px -9px -9px)` : dir === "t" ? `inset(-9px -9px ${n(B.b - B.t - a)}px)` : `inset(-9px ${n(B.r - B.l - a)}px -9px -9px)`;
         if (under) fill.style.backgroundImage = `linear-gradient(90deg, transparent ${n(a - 30)}px, color-mix(in srgb, var(--red) ${Math.round(100 * (1 - smooth(gone)))}%, transparent) ${n(a + 4)}px)`;
       } else stage.style.opacity = clip(most * 7);
-      const see = goal ? smooth((Math.min(...edges.filter((k) => k !== near).map((k) => e[k].p)) - 0.88) / 0.11) : null;     // what's in it comes when the drop is nearly there; closing, glass.css lets it go first
+      const see = goal ? smooth((Math.min(...edges.filter((k) => k !== near).map((k) => e[k].p)) - 0.9) / 0.09) : null;     // what's in it comes when the drop is nearly there; closing, glass.css lets it go first
       if (goal) el.style.opacity = see;
-      el.style.clipPath = `inset(${edges.map((k) => k).sort((a, b) => "trbl".indexOf(a) - "trbl".indexOf(b)).map((k) => `${n(Math.max(0, (now4[k] - P[k]) * (k === "l" || k === "t" ? 1 : -1)))}px`).join(" ")} round ${n(round)}px)`;
+      el.style.clipPath = `inset(${edges.map((k) => k).sort((a, b) => "trbl".indexOf(a) - "trbl".indexOf(b)).map((k) => `${n(Math.max(0, (now4[k] - P[k]) * (k === "l" || k === "t" ? 1 : -1)))}px`).join(" ")})`;       // a plain rectangle: round corners would cost a mask per picture
       frame = requestAnimationFrame(paint);
     }
     function start(open) {
@@ -129,11 +142,13 @@ window.T2kFlow = (() => {
     const change = () => {
       const on = shown(), was = home;
       if (!e && !on && !el.dataset.poured) return;
-      if (on && goal && e && was) { const a = look(); if (Math.abs(a.X - was.X) > 2) for (const k of edges) e[k] = { p: 0, v: 0 }; return; }      // the other button of the two: from there
+      fresh = true;
+      if (on && goal && e && was) { const a = look(); if (a && Math.abs(a.X - was.X) > 2) for (const k of edges) e[k] = { p: 0, v: 0 }; return; }      // the other button of the two: from there
       el.dataset.poured = 1;
       if (on === Boolean(goal) && (e || !on)) return;
       start(on);
     };
+    new ResizeObserver(() => { fresh = true; }).observe(el); addEventListener("resize", () => { fresh = true; });
     new MutationObserver(change).observe(el, { attributes: true, attributeFilter: [top ? "open" : "hidden"] });
     return { ready() { if (top && !el.open && !still() && !document.body.classList.contains("tale") && HTMLElement.prototype.showPopover) build(); } };      // before showModal(): the glass has to lie under the dialog
   }

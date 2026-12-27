@@ -8,10 +8,10 @@ window.T2kApp = (() => {
   const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const away = () => { try { return localStorage.getItem(KEY) === "0"; } catch { return true; } };
   const can = () => !inApp() && !away() && matchMedia("(pointer: coarse)").matches && Boolean(prompt || apple());
-  const html = () => `<aside class="appje" aria-label="De app"${can() ? "" : " hidden"}><p><b>Mooier als app</b><span>Meer beeld, zonder browserbalken</span></p><button type="button" class="neem">Installeer</button><button type="button" class="weg" aria-label="Niet nu">×</button></aside>`;
-  const show = () => { for (const el of document.querySelectorAll(".appje")) el.hidden = !can(); };
+  const html = () => `<aside class="appje${can() ? " here" : ""}" aria-label="De app"${can() ? "" : " hidden"}><p><b>Mooier als app</b><span>Meer beeld, zonder browserbalken</span></p><button type="button" class="neem">Installeer</button><button type="button" class="weg" aria-label="Niet nu">×</button></aside>`;
+  const show = (on = can()) => { for (const el of document.querySelectorAll(".appje")) { el.hidden = !on; el.classList.toggle("here", on); } };      // .here for glass.css: asking there with :has(:not([hidden])) had the browser look through the whole page at every change
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); prompt = e; show(); });
-  addEventListener("appinstalled", () => { prompt = null; for (const el of document.querySelectorAll(".appje")) el.hidden = true; });
+  addEventListener("appinstalled", () => { prompt = null; show(false); });
   document.addEventListener("click", async (e) => {
     const el = e.target.closest(".appje"); if (!el) return;
     if (e.target.closest(".weg")) { try { localStorage.setItem(KEY, "0"); } catch {} return show(); }
