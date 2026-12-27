@@ -142,9 +142,28 @@ class Turns:
     has to be recognised first (Ears.match) before the talking may end it early, and after the news nothing moves until the new song is recognised."""
     KEEP, BANDS = 9000, None if np is None else np.geomspace(4, 250, 25).astype(int)
 
-    def __init__(self): self.on, self.was = None, {}; self.again()      # on: { p, flip: when the one before it ended, start, sure: recognised, last: the one before }; was: place -> when it began
+    LAG = 2                                         # seconds the stream is behind the times on Radio 2's page (measured on 27 December 2026)
+
+    def __init__(self): self.on, self.was, self.pins = None, {}, {}; self.again()      # on: { p, flip: when the one before it ended, start, end: when it will be over, if we know, sure: recognised, page: the page named it, last: the one before }; was: place -> when it began; pins: place -> [when the song began by its clip, how long it is, how sure]
 
     def again(self): self.G, self.M, self.begin = np and np.zeros((0, 24)), np and np.zeros((0, 2)), None      # the stream was away
+
+    def told(self, p, t, now, plan):                # what Radio 2's page says, at the moment it says something new: that goes first
+        on, t = self.on, t + self.LAG
+        if on and p == on["p"] + 1 and now - t > 100 or on and p > on["p"] + 1: return      # an old one: we've heard it end
+        if on and p == on["p"]: on.update(start=t, sure=True, page=True); on.pop("wait", None)
+        else: self.on = dict(p=p, flip=t, start=t, sure=True, page=True)
+        self.pin()
+
+    def pin(self):                                  # when it's over, by the clip: the place it was heard at most, because a chorus can come back
+        on, best = self.on, None
+        for zero, long, n in self.pins.get(on["p"], ()):
+            n *= .97 ** max(0, on["flip"] - 10 - zero)      # it can't have begun long before the last one ended
+            if n >= Ears.ENOUGH and (not on.get("page") or abs(zero - on["start"]) < 45) and (not best or n > best[2]): best = zero, long, n
+        if best:
+            on["end"] = best[0] + best[1]
+            if not on.get("page"): on["start"] = best[0]
+        return best
 
     @classmethod
     def measure(cls, x):                            # sound at 8000 a second, left and right -> the numbers, per tenth of a second
@@ -177,21 +196,28 @@ class Turns:
         else:
             talk, change = self.look()
             turns = [(self.begin + j / 10, change[j], talk[max(0, j - 60):j + 1].max(), talk[j + 10:j + 60].mean()) for j in range(40, N - 60) if change[j] > 2.8 and change[j] == change[max(0, j - 40):j + 41].max()]      # (when, how much, talking before, talking after)
+        if hit and hit[2]:                          # when the song began, had it been played from the beginning
+            zero, mine = t - hit[1] - hit[2][0], self.pins.setdefault(hit[0], [])
+            same = next((x for x in mine if abs(x[0] - zero) < 1), None)
+            if same: same[2] += hit[3]
+            else: mine.append([zero, hit[2][1], hit[3]])
+            for p in [p for p in self.pins if p > hit[0] + 9]: del self.pins[p]
         if hit and (not on or hit[0] < on["p"]):    # recognised, and we hadn't seen the one before it end
-            p, begins = hit[0], t + hit[1]
-            due = on["start"] + plan.long(on["p"]) if on and on["p"] == p + 1 and not on.get("wait") else None
+            p, begins = hit[0], t - hit[1]
+            due = self.due(on, plan) if on and on["p"] == p + 1 and not on.get("wait") else None
             start = self.start(turns, p, begins, due, plan, on["start"] + (.5 * plan.long(on["p"]) if on.get("wait") else 45) if on else 0, t + 6)
             ends = [x[0] for x in turns if start - 150 < x[0] <= start and x[3] > .5 and x[2] < .45]
             self.on = dict(p=p, flip=max(min(ends, default=start), on["start"] + 60 if on else 0), start=start, sure=True)
+            if self.pin(): self.on["flip"] = min(max(self.on["start"], on["start"] + 60 if on else 0), now)
         elif hit and hit[0] == on["p"] + 1 and not on["sure"] and on.get("last") and t > on["flip"] + 15:      # it wasn't over
             self.on = dict(on["last"], sure=True, least=now)
         elif hit and hit[0] == on["p"] and not on["sure"]:
             last = on.get("last")
-            on["start"] = self.start(turns, on["p"], t + hit[1], last and not on.get("wait") and last["start"] + plan.long(last["p"]), plan, 0 if on.get("wait") else on["flip"] - 1, t + 6, on["start"])
+            on["start"] = self.start(turns, on["p"], t - hit[1], last and not on.get("wait") and self.due(last, plan), plan, 0 if on.get("wait") else on["flip"] - 1, t + 6, on["start"])
             on["sure"] = True
-            if on.pop("wait", None): on["flip"] = on["start"]
+            on.pop("wait", None); self.pin()
         elif on:
-            if hit and hit[0] == on["p"]: on["least"] = now      # still on
+            if hit and hit[0] == on["p"]: on["least"] = now; self.pin()      # still on
             self.over(on, talk, change, turns, now, plan)
         on = self.on
         if on and on["sure"] and on["p"] not in self.was: self.was = {p: x for p, x in self.was.items() if x > now - 14400}; self.was[on["p"]] = on["start"]
@@ -204,6 +230,8 @@ class Turns:
             return n
         return max((x for x in turns if max(low, clip - plan.long(p) + 20) < x[0] < high), key=fits, default=(usual or min(clip - 38, high),))[0]
 
+    def due(self, on, plan): return on.get("end") or on["start"] + plan.long(on["p"])
+
     def over(self, on, talk, change, turns, now, plan):      # has it ended?
         p, step = on["p"], lambda j: self.begin + j / 10
         if p < 2: return
@@ -212,21 +240,22 @@ class Turns:
             return
         if not on["sure"]:                          # it begins when they stop talking
             on["start"] = max((x[0] for x in turns if on["flip"] < x[0] < on["flip"] + 150 and x[2] > .5 and x[3] < .35), default=on["start"])
-        due, low, found = on["start"] + plan.long(p), max(on["start"] + 60, on.get("least", 0)), []
+        due, low, found = self.due(on, plan), max(on["start"] + 60, on.get("least", 0)), []
         early, best = 75 if on["sure"] else 25, lambda a, b: max(talk[i:i + 50].mean() for i in range(a, max(a, b - 50) + 1, 5))
         edge = np.flatnonzero(np.diff(np.r_[0, (talk > .45).astype(int), 0]))
         for a, b in zip(edge[::2], edge[1::2]):     # talking, from a to b
             if step(a) < low or b - a < 50: continue
             narrow = np.sqrt((self.M[a:b, 1] + 1e-9) / (self.M[a:b, 0] + 1e-7)) < .05
-            if step(a) > due - 25 or step(a) > due - early and best(a, b) > .8 or on["sure"] and b - a >= 100 and best(a, b) > 1.15 and narrow.mean() > .4:      # the last: certainly a voice alone, not a rap, so they play a shorter version
+            if step(a) > due - 25 or not on.get("end") and step(a) > due - early and best(a, b) > .8 or on["sure"] and b - a >= 100 and best(a, b) > 1.15 and narrow.mean() > .4:      # the last: certainly a voice alone, not a rap, so they play a shorter version
                 a0 = max(0, a - 60)
                 found.append(step(a0 + int(change[a0:a + 25].argmax())))
         found += [x[0] for x in turns if x[0] > low and abs(x[0] - due) < 8]
+        if not found and on.get("end") and now > max(due, low): found = [due]      # we knew
         if not found and now > max(due + 25, low + 30): found = [max(due + self.QUIET, on.get("least", 0))]
         if not found: return
-        end, h, g = min(found), plan.hour(p), plan.hour(p - 1)
-        if h == g: self.on = dict(p=p - 1, flip=end, start=end, sure=False, last=on) if on["sure"] or on["last"]["sure"] else None      # twice nothing recognised: we've lost it
-        else: self.on = dict(p=p - 1, flip=max(end, plan.usual(p - 1)), start=max(end, plan.usual(p - 1)), sure=False, wait=True, last=on)
+        end, h, g, old = min(found), plan.hour(p), plan.hour(p - 1), {k: x for k, x in on.items() if k != "last"}
+        if h == g: self.on = dict(p=p - 1, flip=end, start=end, sure=False, last=old) if on["sure"] or on["last"]["sure"] else None      # twice nothing recognised: we've lost it
+        else: self.on = dict(p=p - 1, flip=end, start=max(end, plan.usual(p - 1)), sure=False, wait=True, last=old)      # what comes after the news
 
     QUIET = 3                                       # seconds after its length, when nothing was found
 
@@ -262,7 +291,7 @@ class Ears:
 
     def on(self):                                   # (place, when the one before it ended), or None when we don't know for sure
         x = self.turns.on
-        return (x["p"], x["flip"]) if x and plan and not x.get("wait") and x["p"] in plan.at and x["flip"] <= time.time() and time.time() - self.at < 25 else None
+        return (x["p"], x["flip"]) if x and plan and x["p"] in plan.at and x["flip"] <= time.time() and time.time() - self.at < 25 else None
 
     def sound(self, source, sides=1): return ["nice", "-n", "10", "ffmpeg", "-nostdin", "-loglevel", "error", "-i", source, "-vn", "-ac", str(sides), "-ar", str(self.RATE), "-f", "s16le", "-"]
 
@@ -276,19 +305,33 @@ class Ears:
             if name > .5 and who > .3 and re.match(r"https://[\w.-]+\.apple\.com/", url): found.append((2 * name + who - min(off, 60) / 40 - i / 100, url))
         best = max(found, default=(0,))[0]
         for n, (_, url) in enumerate(sorted((x for x in found if x[0] > best - .6), reverse=True)[:3]):
+            index.setdefault("places", []).append(self.place(url))
             for what, t in self.prints(np.frombuffer(self.decode(url), np.int16) / 32768): index.setdefault(what, []).append((n, t))
         return index
 
-    def match(self, x):                             # -> (place, seconds into the clip) or None
+    # Where in the song a clip begins, and how long the whole song is: (second, seconds), or None. Apple doesn't say, but it cuts at a whole second and the
+    # sound comes in blocks of 1024 samples, so the first 8 kB of the file say how many samples to skip: 44100 * second % 1024. That comes round every
+    # 256 seconds; the first one counts. Older files don't have it.
+    def place(self, url):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "top2000-live/1.0", "Range": "bytes=0-8191"}), timeout=8) as r: b = r.read(8192)
+        except OSError: return None
+        i, j, m = b.find(b"elst"), b.find(b"mdhd"), re.search(rb"iTunSMPB.*?data.{8}([ 0-9A-F]+)", b, re.S)
+        if min(i, j) < 0 or not m or len(m[1].split()) < 4: return None
+        skip, rate, long = int.from_bytes(b[i + 16:i + 20], "big"), int.from_bytes(b[j + 16:j + 20], "big"), int(m[1].split()[3], 16) / 44100
+        at = skip // 4 * 241 % 256
+        return (at, long) if rate == 44100 and skip % 4 == 0 and skip < 1024 and at + 29 <= long else None
+
+    def match(self, marks):                         # -> (place, seconds into the clip, where that clip is in the song, how sure) or None
         votes, best = {}, {}
-        for what, t in self.prints(x):
+        for what, t in marks:
             for p, index in list(self.clips.items()):
                 for c, r in index.get(what, ()): votes[p, c, (r - t) // 3] = votes.get((p, c, (r - t) // 3), 0) + 1
         for (p, c, at), n in votes.items():
             n += votes.get((p, c, at + 1), 0)
-            if n > best.get(p, (0, 0))[0]: best[p] = (n, at * 3 * self.STEP / self.RATE)
-        first, second = (sorted(((n, p, at) for p, (n, at) in best.items()), reverse=True) + [(0, 0, 0)] * 2)[:2]
-        return first[1:] if first[0] >= self.ENOUGH and first[0] >= self.TIMES * second[0] else None
+            if n > best.get(p, (0,))[0]: best[p] = (n, (at * 3 + 1.5) * self.STEP / self.RATE, c)
+        first, second = (sorted(((n, p, at, c) for p, (n, at, c) in best.items()), reverse=True) + [(0, 0, 0, 0)] * 2)[:2]
+        return (first[1], first[2], (self.clips[first[1]].get("places") or [None] * 3)[first[3]], first[0]) if first[0] >= self.ENOUGH and first[0] >= self.TIMES * second[0] else None
 
     def known(self):                                # (place, when it began) of the newest song we're sure of, or None
         x = self.turns.on
@@ -320,9 +363,9 @@ class Ears:
                     self.at = now = time.time()
                     if song and song != named:
                         named, self.page = song, plan.find(song)
-                        if self.page and x.on and self.page[0] < x.on["p"]: x.on = None      # the page knows better
+                        if self.page: x.told(*self.page, now, plan)
                     two = np.frombuffer(piece, np.int16).reshape(-1, 2) / 32768
-                    x.step(*x.measure(two), self.match(two.mean(1)), now - self.PIECE, plan)
+                    x.step(*x.measure(two), self.match(self.prints(two.mean(1))), now - self.PIECE, plan)
                     look = self.next(now)
                     self.clips = {p: c for p, c in self.clips.items() if p in look}
                     new = next((p for p in look if p not in self.clips), None)

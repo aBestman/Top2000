@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0b">
   <meta name="robots" content="noindex, nofollow">
   <title>Friends2000</title>
@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-title" content="Friends2000">
   <link rel="preload" href="data/top2000.json" as="fetch" crossorigin>
-  <link rel="stylesheet" href="glass.css?v=40">
+  <link rel="stylesheet" href="glass.css?v=41">
 </head>
 <body>
   <!-- The only page: Wrapped, the Top 2000, your friends' list and Stats are tabs of it. The looks: glass.css.
@@ -60,7 +60,7 @@
 
   <!-- Pinned at the bottom: your story, the Top 2000, your own list and your statistics; swiping sideways does the same. Only there when there is an own list. -->
   <div class="tabs glass" id="tabs" role="tablist" aria-label="Lists" hidden>
-    <i class="thumb" id="thumb"></i>
+    <svg class="thumb" id="thumb" aria-hidden="true"><path/></svg>
     <button type="button" role="tab" data-list="story" aria-selected="false" aria-controls="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17H7zM3.5 6.5v11M20.5 6.5v11"/></svg><span>Wrapped</span></button>
     <button type="button" role="tab" data-list="t2k" aria-selected="true" aria-controls="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span>Top 2000</span></button>
     <button type="button" role="tab" data-list="own" aria-selected="false" aria-controls="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5"/></svg><span id="ownName"></span></button>
@@ -171,20 +171,21 @@
     </filter>
   </svg>
 
-  <script src="js/lists.js?v=40"></script>
-  <script src="js/t2klink.js?v=40"></script>
-  <script src="js/t2kembed.js?v=40"></script>
-  <script src="js/t2kworld.js?v=40"></script>
-  <script src="js/t2kdev.js?v=40"></script>
-  <script src="js/t2kapp.js?v=40"></script>
-  <script src="js/t2khall.js?v=40"></script>
-  <script src="js/t2kcrew.js?v=40"></script>
-  <script src="js/t2krad.js?v=40"></script>
-  <script src="js/t2kyou.js?v=40"></script>
-  <script src="js/t2kring.js?v=40"></script>
-  <script src="js/t2kcard.js?v=40"></script>
-  <script src="js/t2kradio.js?v=40"></script>
-  <script src="js/t2kmini.js?v=40"></script>
-  <script src="js/t2klist.js?v=40"></script>
+  <script src="js/lists.js?v=41"></script>
+  <script src="js/t2klink.js?v=41"></script>
+  <script src="js/t2kembed.js?v=41"></script>
+  <script src="js/t2kworld.js?v=41"></script>
+  <script src="js/t2kdev.js?v=41"></script>
+  <script src="js/t2kapp.js?v=41"></script>
+  <script src="js/t2khall.js?v=41"></script>
+  <script src="js/t2kcrew.js?v=41"></script>
+  <script src="js/t2krad.js?v=41"></script>
+  <script src="js/t2kyou.js?v=41"></script>
+  <script src="js/t2kring.js?v=41"></script>
+  <script src="js/t2kcard.js?v=41"></script>
+  <script src="js/t2kradio.js?v=41"></script>
+  <script src="js/t2kflow.js?v=41"></script>
+  <script src="js/t2kmini.js?v=41"></script>
+  <script src="js/t2klist.js?v=41"></script>
 </body>
 </html>

@@ -182,14 +182,14 @@
     li.classList.add("on");
     li.querySelector(".open").setAttribute("aria-expanded", true);
   }
-  function fold(li, now) {
+  function fold(li, now, L = T) {
     const more = li.querySelector(".more");
     li.classList.remove("on");
     li.querySelector(".nl")?.remove();
     li.querySelector(".open").setAttribute("aria-expanded", false);
-    li.querySelector(".who").textContent = T.songs[li.dataset.id].a;
-    if (now) more.remove();
-    else setTimeout(() => { if (!li.classList.contains("on")) more.remove(); }, 250);
+    li.querySelector(".who").textContent = L.songs[li.dataset.id].a;
+    if (now) more?.remove();
+    else setTimeout(() => { if (!li.classList.contains("on")) more.remove(); }, 320);
   }
   $("#songs").addEventListener("click", (e) => {
     if (e.target.closest("#mini")) return;                      // the player has its own (js/t2kmini.js)
@@ -216,7 +216,7 @@
     }
     expand(li);
     T2kLink.opened(T.songs[id], li.querySelector(".play"));
-    setTimeout(() => { if (li.classList.contains("on")) li.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 250);   // the whole chart in view
+    setTimeout(() => { if (li.classList.contains("on")) li.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 360);   // the whole chart in view
   });
   let width = innerWidth;
   addEventListener("resize", () => {
@@ -553,7 +553,7 @@
     document.body.insertAdjacentHTML("beforeend", `<div class="trial"><button type="button">Next song</button><button type="button" aria-pressed="false">Slow</button></div>`);
     const [next, slow] = document.querySelectorAll(".trial button");
     next.addEventListener("click", () => { ahead++; if (T) onAir(); });
-    slow.addEventListener("click", () => { const on = slow.getAttribute("aria-pressed") !== "true"; slow.setAttribute("aria-pressed", on); T2kMini.pace(on ? 0.25 : 1); });
+    slow.addEventListener("click", () => { const on = slow.getAttribute("aria-pressed") !== "true"; slow.setAttribute("aria-pressed", on); T2kMini.pace(on ? 0.25 : 1); T2kFlow.pace(on ? 0.25 : 1); });
   }
   setInterval(listen, 20000); setTimeout(listen, 1500);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { onAir(); listen(); } });
@@ -565,6 +565,7 @@
     filter = null; artist = null; opened = null; timed = true;
     localStorage.setItem(HOURS, "1");
     draw();
+    for (const a of $("#badges").getAnimations()) a.finish();      // the bar may still be shrinking: the middle is measured from it
     const li = $(".song.airs"), top = middle(li);
     scrollBy(0, li.getBoundingClientRect().top - top);
     hold(li, top);
@@ -576,6 +577,19 @@
 
   // ---------------------------------------------------------------- the page
   const rows = () => document.querySelectorAll(".song");
+  // Two thousand rows take a phone a moment. The list you leave is kept as it stands, and put back when it would become the same again.
+  const spare = new Map();
+  let inIt = null;                                              // what's on screen: { kind, html }
+  function show(html) {
+    const box = $("#songs"), old = inIt, had = spare.get(kind);
+    if (old && old.kind !== kind && old.html.length > 200000) {
+      for (const li of box.querySelectorAll(".song.on, .song:has(> .more)")) fold(li, true, old.T);
+      const all = document.createDocumentFragment(); all.append(...box.childNodes);
+      spare.set(old.kind, { html: old.html, all });
+    }
+    spare.delete(kind); inIt = { kind, html, T };
+    if (had?.html === html) box.replaceChildren(had.all); else box.innerHTML = html;
+  }
   function draw() {
     const yi = T.years.indexOf(year), ci = since === null ? -1 : T.years.indexOf(since);
     shut();
@@ -602,7 +616,7 @@
     if (a && a.gone.length) html += `<h2 class="part">Out since ${since}</h2><ol class="group">${a.gone.map((id) => row(id, yi, ci)).join("")}</ol>`;
     if (f && f.not.length) html += `${!("song" in filter) ? `<h2 class="part">Not in the ${year} list <span>${f.not.length}</span></h2>` : ""}<ol class="group">${f.not.map((id) => absent(id, yi)).join("")}</ol>`;
     T2kMini.home();                                             // it's in the list: out before that is thrown away
-    $("#songs").innerHTML = html;
+    show(html);
     onAir(true);
     $("#found").hidden = !f;
     $("#found").innerHTML = f ? f.head : "";
@@ -649,7 +663,8 @@
     menu.hidden = veil.hidden = false;
     const r = $("#bar").getBoundingClientRect(), p = b.getBoundingClientRect(), w = Math.min(r.width, 400);
     const left = own ? r.left : Math.max(r.left, Math.min(p.right, r.right) - w);
-    Object.assign(menu.style, { width: w + "px", left: left + "px", top: r.bottom + 8 + "px", maxHeight: innerHeight - r.bottom - 20 + "px", transformOrigin: `${p.left + p.width / 2 - left}px 0` });
+    Object.assign(menu.style, { width: w + "px", left: left + "px", top: r.bottom + 8 + "px", maxHeight: innerHeight - r.bottom - 20 + "px" });
+    menu.style.setProperty("--x", `${p.left + p.width / 2 - left}px`);
     (menu.querySelector('[aria-selected="true"]') || menu.firstChild).focus({ preventScroll: true });
   }
   function shut(back) {
@@ -928,6 +943,14 @@
     draw(); scrollTo(0, 0);
   });
 
+  // The menu, the results and the settings pour out of the bar, a message out of the tabs (or the player's bar above them), the arrow out of Live.
+  T2kFlow.pour(menu, { seat: () => $("#bar"), spot: () => asker?.querySelector("b"), step: 6 });
+  T2kFlow.pour(hits, { seat: () => $("#bar"), spot: () => $("#search svg"), step: 6 });
+  T2kFlow.pour($("#tip"), { seat: () => ($("#drop").hidden ? $("#tabs") : $("#drop")), step: 4 });
+  T2kFlow.pour($("#top"), { seat: () => $("#live"), step: 3, under: true });
+  const dish = T2kFlow.pour($("#settings"), { spot: () => $("#gear"), step: 8 });
+  for (const e of ["pointerdown", "click"]) $("#gear").addEventListener(e, () => dish.ready(), { capture: true });
+
   // A short message at the bottom.
   let tipTimer;
   function say(name, text) {
@@ -1071,8 +1094,59 @@
   }
   function mark() {
     for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", b.dataset.list === here());
-    thumb.style.translate = `${ORDER.indexOf(here()) * 100}%`;
+    drop.at === null || calm() ? drop.rest(ORDER.indexOf(here())) : drop.pull(ORDER.indexOf(here()));
   }
+  // The glass on the tabs is a drop. To another tab its front goes ahead, on a neck; the rest holds on, until the pull is strong enough, and flows
+  // after it. Front and rest are each on their own spring, so it turns round smoothly when you tap another tab on the way, and goes along with your finger.
+  const drop = (() => {
+    const { mix, smooth, box, melt, spring, trace } = T2kFlow, line = thumb.firstElementChild;
+    let at = null, goal = null, frame = 0, last = 0, held = null, ready = [];      // held: your finger has it, { to, q: how far }
+    const front = { p: 0, v: 0 }, rest = { p: 0, v: 0 }, mass = { p: 1, v: 0 };      // where they are, in tabs; mass: how much of it is in the front already
+    function shape() {
+      const w = tabs.clientWidth, h = tabs.clientHeight, W = (w - 10) / 4, R = h / 2 - 5, y = h / 2, mid = (i) => 5 + W * (i + 0.5);
+      if (!w) return;
+      const a = mid(rest.p), b = mid(front.p), far = Math.abs(a - b), apart = smooth(far / (W * 0.7)), m = Math.max(0, Math.min(1, mass.p)), L = W / 2;
+      const pill = (x, size) => { const r = R * mix(1, mix(0.5, 0.94, smooth(size)), apart), l = mix(L, Math.max(r, L * mix(0.28, 0.6, size)), apart); return { r, f: box(x - l, y - r, x + l, y + r, r) }; };
+      const one = pill(a, 1 - m), two = pill(b, m), thin = Math.min(one.r, two.r) * mix(1, 0.3, smooth((far - W * 0.2) / (W * 0.7))), neck = box(Math.min(a, b), y - thin, Math.max(a, b), y + thin, thin), k = 26 * smooth(far / (W * 0.6));
+      const f = (X, Y) => Math.max(melt(melt(one.f(X, Y), neck(X, Y), k), melt(two.f(X, Y), neck(X, Y), k), k * 0.5), Math.abs(Y - y) - R);
+      line.setAttribute("d", trace(f, -8, 1, w + 8, h - 1, 3));
+    }
+    function still(i) { cancelAnimationFrame(frame); frame = 0; at = goal = i; held = null; front.p = rest.p = i; front.v = rest.v = 0; mass.p = 1; mass.v = 0; wet(i); shape(); land(); }
+    const land = () => { for (const f of ready.splice(0)) f(); };
+    function step(now) {
+      const dt = T2kFlow.time(now, last);                        // a hitch makes it wait, not jump
+      last = now;
+      if (held) {                                                // your finger pulls the front out; the rest gives way slowly
+        const { to, q } = held;
+        spring(front, mix(at, to, smooth(q * 1.7)), 420, 1, dt); spring(rest, mix(at, to, 0.42 * q * q), 300, 1, dt); spring(mass, 0.75 * smooth(q * 1.4), 200, 1, dt);
+      } else {
+        const long = Math.max(1, Math.abs(goal - rest.p)), there = 1 - Math.min(1, Math.abs(goal - front.p) / long);
+        spring(front, goal, 340, 1, dt); spring(rest, goal, mix(8, 520, smooth((there - 0.5) / 0.46)), 0.97, dt); spring(mass, 1, mix(48, 270, there), 1, dt);
+        const off = Math.max(Math.abs(goal - front.p), Math.abs(goal - rest.p));
+        if (off < 0.045) land();
+        if (off < 0.004 && Math.abs(rest.v) < 0.04) return still(goal);
+      }
+      shape(); frame = requestAnimationFrame(step);
+    }
+    const wet = (i) => { for (const b of tabs.querySelectorAll("button")) b.classList.toggle("wet", b.dataset.list === ORDER[i]); };      // its name lights up as soon as the drop goes there
+    const move = () => { wet(goal); if (!frame) { last = 0; frame = requestAnimationFrame(step); } };
+    new ResizeObserver(() => at !== null && shape()).observe(tabs);
+    return {
+      rest: still, get at() { return at; },
+      pull(i) {                                                  // to that tab
+        if (i === goal && !held) return;
+        if (!frame || (held && mass.p > 0.98)) { mass.p = 0; mass.v = 0; }
+        held = null; goal = i; move();
+      },
+      landed: () => (frame && !held ? new Promise((f) => ready.push(f)) : null),
+      drag(i, q) {
+        if (i === null) { held = null; goal = at; return move(); }
+        if (!held) { if (!frame) mass.p = mass.v = 0; if (goal !== null) at = goal; }
+        held = { to: i, q }; move();
+      },
+      back() { held = null; goal = at; move(); },
+    };
+  })();
   function swap(k, to) {                                        // to: a song in the other list, or nothing = where you were
     close(); $("#tip").hidden = true;
     if (!view) keep();
@@ -1087,25 +1161,26 @@
     draw(); mark();
     to && calm() ? reach(to.id) : putBack(kept[k].place);      // to a song: slide() scrolls there
   }
-  // The old list slides out, the new one in. `from`: how far your finger already moved it.
-  // A tab tapped while one is still sliding comes right after it.
-  let next = null;
+  // The page goes along with the drop on the tabs, and fades. `from`: how far your finger already moved it. Only when the drop has landed the other
+  // one is drawn: that takes a moment on a phone, and now nothing moves that could stall. Tap another tab before that and it goes there instead.
+  let next = null, off = false;                                 // off: the page is still going away
   async function slide(k, from = 0, to = null) {
-    if (busy) { if (!to) next = k; return; }
+    if (busy) { if (to) return; if (off) { next = k; drop.pull(ORDER.indexOf(k)); } else next = k === here() ? null : k; return; }
     if (k === here()) return;
-    if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) { page.style.translate = ""; return swap(k, to); }
-    busy = true;
-    const way = ORDER.indexOf(k) > ORDER.indexOf(here()) ? -1 : 1, w = innerWidth;
-    thumb.style.transition = "";
-    thumb.style.translate = `${ORDER.indexOf(k) * 100}%`;
-    try {
-      await page.animate({ translate: [`${from}px`, `${way * w}px`] }, { duration: 150, easing: "ease-in", fill: "forwards" }).finished;
-    } catch {}
-    page.style.translate = `${-way * w}px`;
-    page.getAnimations().forEach((a) => a.cancel());
-    swap(k, to);
-    const last = page.animate({ translate: [`${-way * w}px`, "0px"] }, { duration: 210, easing: "cubic-bezier(.2, .7, .3, 1)" });
+    if (T2kFlow.still()) { page.style.translate = ""; return swap(k, to); }
+    busy = off = true;
+    const go = (x) => (ORDER.indexOf(x) > ORDER.indexOf(here()) ? -1 : 1), w = innerWidth, way = go(k), far = from + way * Math.min(90, w * 0.2);
+    drop.pull(ORDER.indexOf(k));
+    const out = page.animate({ translate: [`${from}px`, `${far}px`], opacity: [1, 0] }, { duration: 170, easing: "cubic-bezier(.35, 0, .6, 1)", fill: "forwards" });
+    try { await out.finished; } catch {}
+    for (let wait; (wait = drop.landed());) await wait;
+    off = false;
+    if (next) { k = next; next = null; to = null; }
     page.style.translate = "";
+    if (k !== here()) { page.style.opacity = 0; swap(k, to); await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 300); }); }      // drawn and all, before it moves
+    out.cancel();
+    const last = page.animate([{ translate: `${-way * Math.min(56, w * 0.14)}px`, opacity: 0 }, { opacity: 1, offset: 0.6 }, { translate: "0px", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
+    page.style.opacity = "";
     try { await last.finished; } catch {}
     busy = false;
     if (next) { const n = next; next = null; return slide(n); }
@@ -1143,12 +1218,11 @@
       if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
       drag.on = true; drag.x += Math.sign(dx) * 12; drag.t = e.timeStamp;
       try { page.setPointerCapture(e.pointerId); } catch {}     // the finger may just have been lifted
-      thumb.style.transition = "none";
     }
     const d = e.clientX - drag.x, can = Boolean(beside(d));
     drag.dx = can ? d : d * 0.15;                               // nothing on that side: it barely gives
     page.style.translate = `${drag.dx}px`;
-    thumb.style.translate = `${ORDER.indexOf(here()) * 100 - (can ? (d / innerWidth) * 100 : 0)}%`;
+    drop.drag(can ? ORDER.indexOf(beside(d)) : null, Math.min(0.9, Math.abs(d) / innerWidth));
   });
   const beside = (d) => ORDER[ORDER.indexOf(here()) - Math.sign(d)];      // the tab you're swiping to
   const release = (e) => {
@@ -1160,10 +1234,9 @@
     setTimeout(() => removeEventListener("click", stop, { capture: true }), 50);
     const can = dx && beside(dx), speed = Math.abs(dx) / Math.max(e.timeStamp - t, 1);
     if (e.type === "pointerup" && can && (Math.abs(dx) > innerWidth / 5 || (speed > 0.4 && Math.abs(dx) > 24))) return slide(can, dx);
-    thumb.style.transition = "";
     page.style.translate = "";
-    page.animate({ translate: [`${dx}px`, "0px"] }, { duration: 160, easing: "ease-out" });
-    mark();
+    page.animate({ translate: [`${dx}px`, "0px"] }, { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
+    drop.back();
   };
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
   page.addEventListener("pointerup", release);
@@ -1219,7 +1292,7 @@
           <div class="by">${keys.map((k) => `<button type="button" class="bubble" data-artist="${esc(k)}">${esc(keys.length > 1 ? names.get(k).name : s.a)}</button>`).join(" ")}${s.y ? `<span>${s.y}</span>` : ""}${labels.map((k) => `<button type="button" class="label" data-label="${k}">${icon(LABEL[k][2])}<span>${LABEL[k][0]}</span></button>`).join("")}${circles(s.id, (own?.top || own)?.voters.get(s.id) ?? null)}</div>
           <p class="reads">${caption(s, L)}</p><div class="plot"></div>` };
       } });
-    if (v) { keep(); look(v); } else { document.body.classList.remove("view"); thumb.style.transition = "none"; mark(); draw(); }      // a list is drawn when you go there
+    if (v) { keep(); look(v); } else { document.body.classList.remove("view"); mark(); draw(); }      // a list is drawn when you go there
     T2kRadio.start({ pi: radio, clock: clockNow, over: () => { const hs = airHours(Engine.t2k.data().years.at(-1)); return !hs || clockNow() > hs[0].t + 36e5; }, poll: listen, draw: () => T && onAir(), say });
     T2kRing.start({ pi: radio, votes: ringing, over: () => { const hs = airHours(Engine.t2k.data().years.at(-1)); return !radio || !hs || clockNow() > hs[0].t + 36e5; } });
     if (location.hash === "#live") live();

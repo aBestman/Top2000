@@ -99,7 +99,7 @@ const JOBS = {
     // a song: chart, artist, back to the same place
     const li = rows()[30]; click(".open", li); await wait(350);
     ok("a song opens with its chart", li.matches(".on") && $(".plot path.line", li).getAttribute("d"));
-    click(".open", li); await wait(350); ok("and closes", !li.matches(".on") && !$(".more", li));
+    click(".open", li); await wait(480); ok("and closes", !li.matches(".on") && !$(".more", li));
     li.scrollIntoView(); click(".open", li); await wait(100); const at = Math.round(li.getBoundingClientRect().top), id = li.dataset.id;
     click(".bubble", li); await wait(60);
     ok("its artist: bars and only their songs", $("#artist svg g") && rows().length < 100 && q("artist"));
@@ -611,7 +611,7 @@ const JOBS = {
   },
   async gate2() {                                               // the same browser, opened again
     expected = ["404", "No own list", "Nope", "No list for this password"];
-    await until("the second time: the Top 2000", () => rows().length === 2000 && !$("#tabs").hidden, 15000); ok("no password asked", !$("#gate").open); ok("not on Wrapped", !$(".leaf") && $('[data-list="t2k"]').getAttribute("aria-selected") === "true"); same("the light in the bar is there too", $("#thumb").style.translate, "100%");
+    await until("the second time: the Top 2000", () => rows().length === 2000 && !$("#tabs").hidden, 15000); ok("no password asked", !$("#gate").open); ok("not on Wrapped", !$(".leaf") && $('[data-list="t2k"]').getAttribute("aria-selected") === "true"); { const a = $("#thumb path").getBoundingClientRect(), z = $('[data-list="t2k"]').getBoundingClientRect(), far = Math.abs(a.left + a.width / 2 - z.left - z.width / 2); ok("the light in the bar is there too", a.width > 40 && far < 4, far); }
     await tab("t2k"); click("#gear"); ok("the settings know the list", /Geheim fruit/.test($("#lists").textContent));
     window.confirm = () => true; click("[data-drop]"); ok("forget it", !localStorage["friends2000-share"] && $("[data-keep]")); click("[data-keep]"); ok("or remember it after all", localStorage["friends2000-share"]);
     click("#addBtn"); $("#pw").value = "nope-nope"; click("#addForm .do"); await until("another list", () => !$("#addForm .do").disabled, 15000); ok("a wrong password in the settings", /No list/.test($("#listMsg").textContent)); ok("without their password in what's kept", !Object.values(localStorage).join().includes("throwaway")); click("#closeSet");
