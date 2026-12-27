@@ -18,12 +18,12 @@ window.T2kYou = (() => {
   function pack(wide, room, gap) {                              // widths -> lines of indexes; tries every combination, so many buttons go in pieces
     if (wide.length > 13) return [...pack(wide.slice(0, 12), room, gap), ...pack(wide.slice(12), room, gap).map((l) => l.map((i) => i + 12))];
     const all = (1 << wide.length) - 1, best = [[0, 0, 0]];     // set of buttons -> [lines, cost, the line with its first button]
+    const long = new Float64Array(all + 1).fill(-gap), many = new Uint8Array(all + 1), end = new Uint8Array(all + 1);      // of every set as one line: its width, how many, the last one
+    for (let set = 1; set <= all; set++) { const top = 31 - Math.clz32(set), less = set ^ (1 << top); long[set] = long[less] + wide[top] + gap; many[set] = many[less] + 1; end[set] = top; }
     for (let set = 1; set <= all; set++) {
       const first = set & -set, rest = set ^ first;
       for (let more = rest; ; more = (more - 1) & rest) {
-        const line = first | more, was = best[set ^ line];
-        let w = -gap, n = 0, last = 0;
-        for (let i = 0; i < wide.length; i++) if (line >> i & 1) { w += wide[i] + gap; n++; last = i; }
+        const line = first | more, was = best[set ^ line], w = long[line], n = many[line], last = end[line];
         if (w <= room || n === 1) {
           const jumps = last - (31 - Math.clz32(first)) + 1 - n, cost = was[1] + ((room - w) / room) ** 2 + jumps * .004;
           if (!best[set] || was[0] + 1 < best[set][0] || (was[0] + 1 === best[set][0] && cost < best[set][1])) best[set] = [was[0] + 1, cost, line];
@@ -1328,7 +1328,7 @@ window.T2kYou = (() => {
         const now = performance.now(); ten.sign ??= now + 700; if (now >= ten.sign) { ten.signs = (ten.signs || 0) + 1; ten.sign = now + BECKON; beckon(ten); }
       }
       if (here === null || !leaves[here + 1]) return;
-      if (document.hidden || sliding || held || scrub || (T2kRad.busy() && dev() && leaves[here].matches(".spin")) || document.querySelector("dialog[open]") || !(shown(leaves[here]) || (leaves[here].closest(".pair") && performance.now() - since > 2e4))) return rest();      // 20 s: Spotify gave no covers, so nothing comes
+      if (document.hidden || sliding || held || scrub || (T2kRad.busy() && dev() && leaves[here].matches(".spin")) || document.querySelector("dialog[open], .settings[open]") || !(shown(leaves[here]) || (leaves[here].closest(".pair") && performance.now() - since > 2e4))) return rest();      // 20 s: Spotify gave no covers, so nothing comes
       const ms = by(), now = performance.now();
       if (ms) {
         if (now < free) return;

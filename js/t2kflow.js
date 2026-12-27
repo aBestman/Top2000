@@ -49,7 +49,7 @@ window.T2kFlow = (() => {
   const SPEED = 1.5;                                            // of everything here and of the tabs
   let pace = SPEED;
   function pour(el, { seat, spot, under = false, step = 5 }) {
-    const top = el.tagName === "DIALOG", shown = () => (top ? el.open : !el.hidden), edges = ["l", "t", "r", "b"];
+    const top = el.hasAttribute("popover"), shown = () => (top ? el.open : !el.hidden), edges = ["l", "t", "r", "b"];
     let stage = null, fill, line, skin, rim, e = null, goal = 0, frame = 0, last = 0, home = null, glass = null, fresh = false;
     function build() {
       if (stage) return;
@@ -150,7 +150,7 @@ window.T2kFlow = (() => {
     };
     new ResizeObserver(() => { fresh = true; }).observe(el); addEventListener("resize", () => { fresh = true; });
     new MutationObserver(change).observe(el, { attributes: true, attributeFilter: [top ? "open" : "hidden"] });
-    return { ready() { if (top && !el.open && !still() && !document.body.classList.contains("tale") && HTMLElement.prototype.showPopover) build(); } };      // before showModal(): the glass has to lie under the dialog
+    return { ready() { if (top && !el.open && !still() && !document.body.classList.contains("tale") && HTMLElement.prototype.showPopover) build(); } };      // before it's shown: the glass has to lie under it
   }
   return { clip, mix, smooth, still, box, melt, spring, trace, pour, pace: (x) => (pace = x * SPEED), time: (now, last) => Math.min(0.025, last ? (now - last) / 1000 : 0.012) * pace };
 })();

@@ -544,7 +544,7 @@ body:not(.dev) :is(.nr, .waits, .tempo, .reset, .trying, .loud .switch) { displa
 .gate label { display: flex; align-items: center; gap: 10px; min-height: 44px; } .gate label input { width: 20px; height: 20px; accent-color: var(--red); } .gate .do { min-height: 54px; border-radius: 27px; font-size: 18px; }
 .gate .msg { min-height: 2.8em; margin: 0; } .gate .skip { min-height: 44px; border: 0; background: none; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .settings { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border-radius: 32px; background: rgba(18, 18, 21, .66); color: var(--white); overscroll-behavior: contain; }
-.settings::backdrop { background: rgba(0, 0, 0, .34); }
+.settings::backdrop { background: rgba(0, 0, 0, .34); } .settings:not([open]) { display: none; } .settings { position: fixed; inset: 0; z-index: 21; height: fit-content; overflow-y: auto; } .shade { display: none; } .settings[open] + .shade { display: block; position: fixed; z-index: 20; inset: 0; touch-action: none; }
 .sheet { padding: 10px; } .sheet header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px 8px 12px; } .sheet h2 { font-size: 24px; line-height: 1.2; } .sheet h3 { margin: 0 0 8px; font-size: 16px; }
 /* each part is a clear pane in the glass, like the songs */
 .sheet section { padding: 16px 14px; border: 1px solid var(--edge); border-radius: 24px; background: rgba(8, 8, 10, .42); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); } .sheet section + section { margin-top: 8px; }
@@ -580,7 +580,7 @@ body:not(.dev) :is(.nr, .waits, .tempo, .reset, .trying, .loud .switch) { displa
   .pick:first-child { flex: 0 0 108px; }
   .pick:first-child span { position: absolute; clip-path: inset(50%); width: 1px; } .pick:first-child b { margin-left: auto; }
 }
-@media (max-height: 500px) { .bar.open { position: relative; top: 0; } }      /* a phone on its side: the open filter would fill the screen */
+@media (max-height: 500px) { .bar.unfolded { position: relative; top: 0; } }      /* a phone on its side: the open filter would fill the screen */
 /* an artist's page with the play button in the bar: "Since 2025", or the arrow lands on the year */
 @media (max-width: 440px) { .one.taps #bar .pick i { display: none; } .one.taps #bar .pick span::first-letter { text-transform: uppercase; } }
 @media (max-width: 400px) { .one.taps #bar #cmp { padding: 0 8px; } .one.taps #bar #cmp::after { right: 11px; } }
@@ -591,7 +591,7 @@ body:not(.view) #page { will-change: transform; }      /* a layer of its own: it
 :root { --soft-in: cubic-bezier(.3, 0, .1, 1); --settle: cubic-bezier(.16, .8, .2, 1); }
 .liquid { left: 0; top: 0; right: auto; bottom: auto; width: 0; height: 0; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; } .liquid > * { position: absolute; } .liquid svg { overflow: visible; fill: none; } .liquid svg:last-child { stroke: rgba(255, 255, 255, .34); stroke-width: 1.2; } .liquid svg { will-change: transform; }
 .flows { will-change: opacity; border-color: transparent !important; background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-.menu.flows, .hits.flows, .settings.flows, .tip.flows, .top.flows { transition: opacity .1s, display .1s allow-discrete, overlay .1s allow-discrete; } :is(.menu, .hits, .settings, .tip, .top).flows:is([hidden], dialog:not([open])) { opacity: 0; pointer-events: none; } .flows:not([hidden]):is(:not(dialog), [open]) { transition: none; }
+.menu.flows, .hits.flows, .settings.flows, .tip.flows, .top.flows { transition: opacity .1s, display .1s allow-discrete, overlay .1s allow-discrete; } :is(.menu, .hits, .settings, .tip, .top).flows:is([hidden], .settings:not([open])) { opacity: 0; pointer-events: none; } .flows:not([hidden]):is(:not(.settings), [open]) { transition: none; }
 .settings.flows::backdrop { background: none; } .liquid::backdrop { background: rgba(0, 0, 0, .34); transition: opacity .19s; } .liquid.away::backdrop { opacity: 0; } @starting-style { .liquid::backdrop { opacity: 0; } }
 @supports (interpolate-size: allow-keywords) { .badges { interpolate-size: allow-keywords; height: auto; overflow: clip; overflow-clip-margin: 4px; transition: height .27s var(--soft-in), opacity .20s, display .27s allow-discrete; } .badges[hidden] { height: 0; opacity: 0; transition-duration: .20s, .09s, .20s; } @starting-style { .badges:not([hidden]) { height: 0; opacity: 0; } } }      /* the bar swells */
 .hour > h2 { transition: top .27s var(--soft-in); }

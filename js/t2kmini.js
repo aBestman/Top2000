@@ -177,7 +177,7 @@ window.T2kMini = (() => {
   // ---------------------------------------------------------------- where it is
   // li: its row in the list; may: { live, on, page }: is Live for this list, is the radio on, does the bar go with this page; seen: the card is on
   // screen; bar: the bar is there; kept: the radio was on since you last saw the card, so after a pause the bar stays; red: small is the Live button; spot: where that is
-  let li = null, may = {}, seen = false, bar = false, kept = false, red = false, spot = null;
+  let waits = false, li = null, may = {}, seen = false, bar = false, kept = false, red = false, spot = null;
   const still = () => document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches;
   function inView() {                                            // enough of it to be the player; it lets go later than it comes back, or it would flutter
     const part = li?.closest(".hour, .group")?.getBoundingClientRect(), hi = hooks.top(), lo = hooks.foot();
@@ -205,7 +205,7 @@ window.T2kMini = (() => {
     li = row; may = x;
     if (row && box.parentNode !== row) { box.parentNode.classList.remove("hosts"); row.append(box); row.classList.add("hosts"); }
     if (!row) home();
-    draw(); check(cut);
+    draw(); if (!waits) check(cut);
   }
   function home() { climbing?.(); if (box.parentNode !== $("#miniHome")) { box.parentNode.classList.remove("hosts"); $("#miniHome").append(box); } }
 
@@ -273,5 +273,5 @@ window.T2kMini = (() => {
     addEventListener("scroll", look, { passive: true });
     addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; plotted = false; draw(); } look(); });
   }
-  return { start, cover, put, home, climb, settle: () => check(true), seen: () => seen, pace: (x) => (pace = x) };
+  return { start, cover, put, home, climb, wait: () => { waits = true; }, settle: () => { waits = false; check(true); }, seen: () => seen, pace: (x) => (pace = x) };
 })();

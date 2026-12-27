@@ -1,11 +1,14 @@
-"""What every movement costs to draw, at the sharpness of a phone (3 x 3 pixels per point), in about a minute:
+"""What every movement costs to draw, at the sharpness of a phone (3 x 3 pixels per point), in a minute and a half:
 
     py -I tools/frames.py
 
 A phone has 8 to 16 ms for a picture. tools/test.py draws one pixel per point, so there everything looks smooth. Here the browser draws without
 a graphics card: the milliseconds aren't those of a phone, but what costs twice as much here does so there too. So everything is compared with
 plain scrolling, which is smooth on a phone. draw: putting the picture together (blur, clipping); raster: drawing what changed; page: script,
-style and layout. Run it after changing something that moves; "!" is what's too heavy."""
+style and layout. Run it after changing something that moves; "!" is what's too heavy.
+
+Then with a processor six times slower, about as slow as a phone's (compared with a recording of one, 27 Dec 2026): what's really on the screen,
+picture by picture, when you go somewhere else. empty: how long there was nothing to read; stuck: the longest time the same picture stayed."""
 import json, sys, threading, time, functools
 from collections import defaultdict
 from pathlib import Path
@@ -24,6 +27,9 @@ MOVES = [
     ("the player comes", tap("#live"), 600, "scrollTo(0,0)"), ("the player goes", "scrollBy(0,900)", 600, tap("#live")),
     ("the next song", "[...document.querySelectorAll('.trial button')][0].click()", 1500, tap("#live")),
 ]
+GOES = [("to the friends' list", tap('[data-list="own"]')), ("to Stats", tap('[data-list="you"]')), ("back to the friends", tap('[data-list="own"]')), ("to the Top 2000", tap('[data-list="t2k"]')),
+        ("Live, from the top", tap("#live")), ("Live again", tap("#live"))]
+SLOW, EMPTY, STUCK = 6, 40, 420                                 # ms that may be; a stuck picture is one you still see something on
 STILL = [("the list", "scrollTo(0,0)"), ("the player, radio on", tap("#live") + ";" + tap("#miniPlay")), ("the bar, radio on", "scrollBy(0,1500)")]
 
 
@@ -32,10 +38,11 @@ def main():
     server = T.Server(("127.0.0.1", 0), functools.partial(T.Handler, directory=str(T.ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     b, events, done, heard = T.Browser((412, 915)), [], threading.Event(), None
+    keep = None
     heard = b.heard
 
     def listen(m):
-        if m.get("method") == "Tracing.dataCollected": events.extend(m["params"]["value"])
+        if m.get("method") == "Tracing.dataCollected": events.extend(e for e in m["params"]["value"] if keep is None or e["name"] == keep)
         elif m.get("method") == "Tracing.tracingComplete": done.set()
         else: return heard(m)
     b.heard = listen
@@ -79,6 +86,30 @@ def main():
       for(let i=0;i<6;i++){const t=performance.now();v.hidden=!v.hidden;document.body.offsetWidth;a.push(performance.now()-t)}return a.sort((p,q)=>p-q)[3]})()""")
     if ms > 8: heavy.append("something appears")
     print(f"\nSomething small appears: {ms:.1f} ms{'  !' if ms > 8 else ''}")
+    # What you see on a slow processor, when you go somewhere else
+    b.cmd("Emulation.setDeviceMetricsOverride", width=412, height=915, deviceScaleFactor=1, mobile=True); b.cmd("Emulation.setCPUThrottlingRate", rate=SLOW)
+    b.js("document.querySelectorAll('.hour,.group').forEach(e=>e.style.contentVisibility='');T2kRadio.on()||document.querySelector('#miniPlay').click();0"); time.sleep(1)
+    keep, rolls = "Screenshot", []
+    for name, do in GOES:
+        if name.startswith("Live"): b.js("scrollTo(0,0);0"); time.sleep(1.4)
+        events.clear(); done.clear()
+        b.cmd("Tracing.start", transferMode="ReportEvents", traceConfig={"includedCategories": ["disabled-by-default-devtools.screenshot"], "recordMode": "recordAsMuchAsPossible"})
+        b.js(do + ";0"); time.sleep(1.6); b.cmd("Tracing.end"); done.wait(20)
+        rolls.append((name, [(e["ts"] / 1000, e["args"]["snapshot"]) for e in sorted(events, key=lambda e: e["ts"])])); time.sleep(.5)
+    b.cmd("Emulation.setCPUThrottlingRate", rate=1); b.cmd("Page.navigate", url="about:blank"); time.sleep(.5)
+    # Between the bar and the tabs: how many points are light (words; the record behind it is darker, a dimmed page isn't), and is it the same picture?
+    b.js("""window.look=async(l)=>{const o=[];let was=null;for(const s of l){const i=new Image();i.src='data:image/jpeg;base64,'+s;await i.decode();const w=i.width,h=i.height,c=new OffscreenCanvas(w,h).getContext('2d');c.drawImage(i,0,0);
+      const d=c.getImageData(0,Math.round(h*.13),w,Math.round(h*.64)).data;let light=0,other=0;for(let k=0;k<d.length;k+=4){if(d[k+1]>74)light++;if(was&&Math.abs(d[k+1]-was[k+1])>12)other++}was=d;o.push([light/(d.length/4),other/(d.length/4)])}return JSON.stringify(o)};0""")
+    print(f"\n{'As slow as a phone':24}{'empty':>8}{'stuck':>8}   ms")
+    for name, roll in rolls:
+        seen = json.loads(b.js(f"look({json.dumps([x for _, x in roll])})")); full = min(seen[0][0], seen[-1][0])
+        blank = stuck = 0; since = roll[0][0]; last = max((i for i, x in enumerate(seen) if x[1] > .002), default=0)
+        for i in range(1, last + 1):
+            if seen[i - 1][0] < min(full * .12, .002): blank += roll[i][0] - roll[i - 1][0]
+            if seen[i][1] > .002: stuck = max(stuck, roll[i][0] - since) if since != roll[0][0] else stuck; since = roll[i][0]
+        bad = blank > EMPTY or stuck > STUCK
+        if bad: heavy.append(name)
+        print(f"{name:24}{blank:8.0f}{stuck:8.0f}{'  !' if bad else ''}")
     print("Too heavy: " + ", ".join(heavy) if heavy else "Light enough."); b.close(); server.shutdown()
     return len(heavy)
 

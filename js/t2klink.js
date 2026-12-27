@@ -528,14 +528,41 @@ window.T2kLink = (() => {
     const conn = $("#conn"); conn.open = there === true || Boolean(now.err) || now.again || now.guest === false || Boolean(read("t2k-fm")?.gone);
     if (now.guest === false) { now.wait = 0; poll(); }          // added in the meantime?
     $("#listMsg").textContent = ""; $("#addForm").hidden = true; $("#addBtn").hidden = false;
-    if (!$("#settings").open) $("#settings").showModal();
+    if (!$("#settings").open) $("#settings").show();
     if (conn.open) conn.scrollIntoView({ block: "nearest" });
   }
   function wire() {
-    const dlg = $("#settings");
+    // The settings work like a dialog, but aren't one: a real one locks the page behind it, and for that the browser goes through all 2,000 rows (on a
+    // phone 0.1 s before anything moves, and again when it closes). So it's a popover, with what else a dialog does by itself: a tap beside it, Escape
+    // or the back button closes it (CloseWatcher), and Tab stays in it.
+    const dlg = $("#settings"), pop = Boolean(dlg.showPopover);
+    let watch = null, came = null;
+    Object.defineProperty(dlg, "open", { get: () => dlg.hasAttribute("open") });
+    dlg.show = () => {
+      came = document.activeElement;
+      dlg.setAttribute("open", ""); if (pop) dlg.showPopover();
+      if (window.CloseWatcher) try { watch = new CloseWatcher(); watch.onclose = () => { watch = null; dlg.close(); }; } catch {}
+      $("#closeSet").focus({ preventScroll: true, focusVisible: false });
+    };
+    dlg.close = () => {
+      if (!dlg.open) return;
+      const w = watch; watch = null; w?.destroy();
+      const inside = dlg.contains(document.activeElement);
+      dlg.removeAttribute("open"); if (pop) dlg.hidePopover();
+      if (inside) came?.focus({ preventScroll: true, focusVisible: false });
+      dlg.dispatchEvent(new Event("close"));
+    };
+    $("#shade").addEventListener("click", () => dlg.close());
+    addEventListener("keydown", (e) => {
+      if (!dlg.open || document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape" && !watch) return dlg.close();
+      if (e.key !== "Tab") return;
+      const all = [...dlg.querySelectorAll("button, input, select, a[href], summary")].filter((x) => !x.disabled && (x.checkVisibility?.() ?? true)), a = all[0], b = all.at(-1), at = document.activeElement;
+      if (!dlg.contains(at) || at === (e.shiftKey ? a : b)) { e.preventDefault(); (e.shiftKey ? b : a).focus(); }
+    });
     $("#gear").addEventListener("click", openSettings);
     dlg.addEventListener("click", (e) => {
-      if (e.target === dlg || e.target.closest("#closeSet")) return dlg.close();        // beside it, or the cross
+      if (e.target.closest("#closeSet")) return dlg.close();
       const t = e.target.closest("[data-open],[data-drop],[data-keep]");
       if (!t) return;
       if (t.dataset.open) return switchTo(t.dataset.open);

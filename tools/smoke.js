@@ -125,6 +125,9 @@ const JOBS = {
     click("#cmp"); click('#menu [data-year="none"]'); await wait(60); ok("changes off", q("since") === "none" && !$(".songs .chg:not(#mini *)"));
     click("#cmp"); click(`#menu [data-year="${last - 5}"]`); await wait(60); ok("changes since another edition", q("since") === String(last - 5) && $(".chg"));
     click("#cmp"); click(`#menu [data-year="${last - 1}"]`); await wait(60);
+    // A finger lands on what's on top there, and click() doesn't notice that something lies over it (the bar was dead in v42 and v43 with the filter open).
+    const under = (...all) => all.flatMap((s) => $$(s)).filter((e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return r.width && y > 0 && y < innerHeight && x > 0 && x < innerWidth && !e.contains(document.elementFromPoint(x, y)); }).map((e) => e.id || e.textContent.trim() || e.className);
+    same("nothing lies over the bar and the tabs", under("#bar button", "#q", "#tabs button"), []); click("#sort"); await wait(500); same("nor with the filter open", under("#bar button", "#q", "#tabs button", "#badges .badge"), []); click("#gear"); await wait(700); same("nor over the settings", under("#closeSet", "#addBtn"), []); $("#settings").close(); await wait(400); click("#sort"); await wait(300);
     click("#sort"); const b = $('[data-has="new"]'), n = Number($("small", b).textContent.replace(/\D/g, "")); click(b); await wait(60);
     same("a badge filters, with the number it says", rows().length, n); ok("and is in the address", q("label") === "new");
     click('[data-has="new"]'); click("#sort"); await wait(60);

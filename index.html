@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-title" content="Friends2000">
   <link rel="preload" href="data/top2000.json" as="fetch" crossorigin>
-  <link rel="stylesheet" href="glass.css?v=43">
+  <link rel="stylesheet" href="glass.css?v=44">
 </head>
 <body>
   <!-- The only page: Wrapped, the Top 2000, your friends' list and Stats are tabs of it. The looks: glass.css.
@@ -107,7 +107,7 @@
   </dialog>
 
   <!-- Settings (js/t2klink.js): your Spotify and your own lists. -->
-  <dialog class="settings glass" id="settings" aria-labelledby="setTitle">
+  <section class="settings glass" id="settings" popover="manual" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <div class="sheet">
       <header><h2 id="setTitle">Settings</h2><button type="button" class="x" id="closeSet" aria-label="Close"></button></header>
       <section>
@@ -155,7 +155,7 @@
       </details>
       </section>
     </div>
-  </dialog>
+  </section><div class="shade" id="shade"></div>
 
   <!-- The bending at the edge of the bar; the picture is made to the bar's size in t2klist.js (Chrome only). -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -167,21 +167,21 @@
     </filter>
   </svg>
 
-  <script src="js/lists.js?v=43"></script>
-  <script src="js/t2klink.js?v=43"></script>
-  <script src="js/t2kembed.js?v=43"></script>
-  <script src="js/t2kworld.js?v=43"></script>
-  <script src="js/t2kdev.js?v=43"></script>
-  <script src="js/t2kapp.js?v=43"></script>
-  <script src="js/t2khall.js?v=43"></script>
-  <script src="js/t2kcrew.js?v=43"></script>
-  <script src="js/t2krad.js?v=43"></script>
-  <script src="js/t2kyou.js?v=43"></script>
-  <script src="js/t2kring.js?v=43"></script>
-  <script src="js/t2kcard.js?v=43"></script>
-  <script src="js/t2kradio.js?v=43"></script>
-  <script src="js/t2kflow.js?v=43"></script>
-  <script src="js/t2kmini.js?v=43"></script>
-  <script src="js/t2klist.js?v=43"></script>
+  <script src="js/lists.js?v=44"></script>
+  <script src="js/t2klink.js?v=44"></script>
+  <script src="js/t2kembed.js?v=44"></script>
+  <script src="js/t2kworld.js?v=44"></script>
+  <script src="js/t2kdev.js?v=44"></script>
+  <script src="js/t2kapp.js?v=44"></script>
+  <script src="js/t2khall.js?v=44"></script>
+  <script src="js/t2kcrew.js?v=44"></script>
+  <script src="js/t2krad.js?v=44"></script>
+  <script src="js/t2kyou.js?v=44"></script>
+  <script src="js/t2kring.js?v=44"></script>
+  <script src="js/t2kcard.js?v=44"></script>
+  <script src="js/t2kradio.js?v=44"></script>
+  <script src="js/t2kflow.js?v=44"></script>
+  <script src="js/t2kmini.js?v=44"></script>
+  <script src="js/t2klist.js?v=44"></script>
 </body>
 </html>

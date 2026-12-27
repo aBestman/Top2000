@@ -596,7 +596,7 @@
   function show(html) {
     const box = $("#songs"), old = inIt, had = spare.get(kind);
     if (old && old.kind !== kind && old.html.length > 200000) {
-      for (const li of box.querySelectorAll(".song.on, .song:has(> .more)")) fold(li, true, old.T);
+      for (const li of new Set([...box.querySelectorAll(".song.on"), ...[...box.getElementsByClassName("more")].map((x) => x.parentNode)])) fold(li, true, old.T);
       const all = document.createDocumentFragment(); all.append(...box.childNodes);
       spare.set(old.kind, { html: old.html, all });
     }
@@ -777,7 +777,7 @@
   }
   function drawSort() {
     const box = $("#badges"), open = sorting && !artist, b = $("#sort"), yi = T.years.indexOf(year);
-    box.hidden = !open; b.hidden = Boolean(artist); bar.classList.toggle("open", open);
+    box.hidden = !open; b.hidden = Boolean(artist); bar.classList.toggle("unfolded", open);
     b.setAttribute("aria-expanded", open); b.classList.toggle("lit", Boolean(filter?.label || (kind === "own" && filter?.voter)));
     document.body.classList.toggle("own", kind === "own");
     if (!open) return;
@@ -1192,14 +1192,16 @@
       if (to.year !== year) setYear(to.year);
       filter = null; artist = null; opened = to.id;
     } else history.replaceState({}, "");
+    T2kMini.wait();                                             // (its place is worked out once: when the list is where it has to be)
     draw(); mark();
     to && calm() ? reach(to.id) : putBack(kept[k].place);      // to a song: slide() scrolls there
     T2kMini.settle();                                           // the player is where it belongs at once: the page itself moves already
   }
   // The page goes along with the drop on the tabs, and dims. `from`: how far your finger already moved it. Only when the drop has landed the other
-  // one is drawn: that takes a moment on a phone (some 0.3 s), and now nothing moves that could stall. Until then the old one stays, dimmed: the
-  // screen is never empty. Tap another tab before that and it goes there instead.
-  const DIM = 0.4;
+  // one is drawn: that takes a moment on a phone (some 0.3 s), and now nothing moves that could stall. Until then the old one stays, dimmed, and
+  // drifts on: the browser moves it by itself, also while the script is busy. So the screen is never empty and never stands still. Tap another tab
+  // before that and it goes there instead.
+  const DIM = 0.4, OUT = 170, DRIFT = 900;
   let next = null, off = false;                                 // off: the page is still going away
   async function slide(k, from = 0, to = null) {
     if (busy) { if (to) return; if (off) { next = k; drop.pull(ORDER.indexOf(k)); } else next = k === here() ? null : k; return; }
@@ -1208,15 +1210,16 @@
     busy = off = true;
     const go = (x) => (ORDER.indexOf(x) > ORDER.indexOf(here()) ? -1 : 1), w = innerWidth, way = go(k), far = from + way * Math.min(90, w * 0.2);
     drop.pull(ORDER.indexOf(k));
-    const out = page.animate({ translate: [`${from}px`, `${far}px`], opacity: [1, DIM] }, { duration: 170, easing: "cubic-bezier(.35, 0, .6, 1)", fill: "forwards" });
-    try { await out.finished; } catch {}
+    const out = page.animate([{ translate: `${from}px`, opacity: 1, easing: "cubic-bezier(.35, 0, .7, .8)" }, { translate: `${far}px`, opacity: DIM, offset: OUT / DRIFT, easing: "cubic-bezier(.1, .5, .4, 1)" }, { translate: `${far + way * 36}px`, opacity: DIM }], { duration: DRIFT, fill: "forwards" });
+    await new Promise((f) => setTimeout(f, OUT));
     for (let wait; (wait = drop.landed());) await wait;
     off = false;
     if (next) { k = next; next = null; to = null; }
+    const come = -way * Math.min(56, w * 0.14);
+    out.cancel(); page.style.opacity = DIM; page.style.translate = `${come}px`;      // on screen only together with the new list
+    if (k !== here()) { swap(k, to); await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 300); }); }      // drawn and all, before it moves
     page.style.translate = "";
-    if (k !== here()) { page.style.opacity = DIM; swap(k, to); await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 300); }); }      // drawn and all, before it moves
-    out.cancel();
-    const last = page.animate([{ translate: `${-way * Math.min(56, w * 0.14)}px`, opacity: DIM }, { opacity: 1, offset: 0.5 }, { translate: "0px", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
+    const last = page.animate([{ translate: `${come}px`, opacity: DIM }, { opacity: 1, offset: 0.5 }, { translate: "0px", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
     page.style.opacity = "";
     try { await last.finished; } catch {}
     busy = false;
