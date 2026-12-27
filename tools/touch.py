@@ -6,6 +6,8 @@
 
 finger   every button answers when your finger lands, and turns round at once when you tap again halfway (processor slowed down six times)
 dead     on every screen and with every panel open, nothing lies over a button
+words    the lists and the player as they look, the radio on too: no words over other words, on two sizes. With --shots DIR it keeps the pictures,
+         which tools/gate.py puts next to those of the last commit
 monkey   sixty quick taps at random places of the bars and panels; afterwards everything has to work as before
 radio    a made-up station hangs, breaks off, refuses, or the phone pauses it: does it come back by itself
 update   somebody has the version that's live now: do they get this one, with their settings, and does it work offline"""
@@ -158,10 +160,38 @@ class Station(http.server.BaseHTTPRequestHandler):               # a soft tone w
         except OSError: pass
 
 
-def radio(mode):
+def station():                                                   # one of our own, and what makes the page listen to it
     S = type("Mine", (Station,), {}); air = T.Server(("127.0.0.1", 0), S); threading.Thread(target=air.serve_forever, daemon=True).start()
-    p = Page(script="""{const Old=window.Audio,src=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');window.Audio=function(...x){const a=new Old(...x);if(x.length){window.HUM=a;return a}
-      Object.defineProperty(a,'src',{get(){return src.get.call(a)},set(v){src.set.call(a,/icecast/.test(v)?'http://127.0.0.1:%d/':v)}});return window.AIR=a}}""" % air.server_port)
+    return S, air, """{const Old=window.Audio,src=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');window.Audio=function(...x){const a=new Old(...x);if(x.length){window.HUM=a;return a}
+      Object.defineProperty(a,'src',{get(){return src.get.call(a)},set(v){src.set.call(a,/icecast/.test(v)?'http://127.0.0.1:%d/':v)}});return window.AIR=a}}""" % air.server_port
+
+
+# Every bit of text on screen that lies over another one. Only what can be seen: not what's scrolled away or behind the bars
+WORDS = """(()=>{const out=[],all=[];for(const root of document.querySelectorAll('#bar,#tabs,#mini,#drop,#menu,#settings,.song,.hour>h2,#page .pane')){if(!root.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+const w=document.createTreeWalker(root,4);for(let n;n=w.nextNode();){const s=n.data.trim(),e=n.parentElement;if(!s||n.done||e.closest('script,style,[aria-hidden=true],select')||!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+const g=document.createRange();g.selectNodeContents(n);let L=0,Y=0,R=innerWidth,B=innerHeight;for(let q=e;q&&q!==document.body;q=q.parentElement){const c=getComputedStyle(q);if(c.overflow!=='visible'||c.clipPath!=='none'){const f=q.getBoundingClientRect();L=Math.max(L,f.left);R=Math.min(R,f.right);Y=Math.max(Y,f.top);B=Math.min(B,f.bottom)}}
+for(const o of g.getClientRects()){const l=Math.max(o.left,L),t=Math.max(o.top,Y),r={x:l,y:t,left:l,top:t,right:Math.min(o.right,R),bottom:Math.min(o.bottom,B)};r.width=r.right-r.left;r.height=r.bottom-r.top;if(r.height<4)continue;const x=r.x+r.width/2,y=r.y+r.height/2;if(r.width<4||y<0||y>innerHeight||x<0||x>innerWidth)continue;all.push({s,root:e.closest('#bar,#tabs,#mini,#drop,#menu,#settings,.song,.hour>h2,.pane'),e,t:r.top+r.height*.22,b:r.bottom-r.height*.22,l:r.left+1,r:r.right-1})}}}
+for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j];if(a.root!==b.root||a.e===b.e&&a.s===b.s)continue;if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>2&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>2)out.push(a.s.slice(0,24)+' / '+b.s.slice(0,24))}return JSON.stringify([...new Set(out)])})()"""
+
+
+def words(size, shots=None):
+    S, air, script = station(); p = Page(size, script=script); name = f"{size[0]}x{size[1]}"
+    p.b.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])      # the same picture every time
+    def look(what):
+        time.sleep(.7); bad = json.loads(p.js(WORDS)); p.ok(f"{name}, {what}: no words over words", not bad, "; ".join(bad)[:300])
+        if shots: Path(shots).mkdir(parents=True, exist_ok=True); (Path(shots) / f"list-{size[0]}--{what.replace(',', '').replace(' ', '-')}.png").write_bytes(p.b.shot())
+    look("the top"); p.tap(".song .open"); look("a song open"); p.tap(".song .open"); time.sleep(.5)
+    p.tap("#live"); p.ok(f"{name}: the player is there", p.until("document.querySelector('#mini').checkVisibility()", 5)); time.sleep(.8); look("the player, radio off")
+    p.js("T2kRadio.play()"); p.ok(f"{name}: the radio plays", p.until("T2kRadio.on()&&!T2kRadio.waiting()&&window.AIR&&AIR.currentTime>0", 25)); look("the player, radio on")
+    p.js("scrollBy(0,2500);0"); time.sleep(.8); look("the bar, radio on")
+    for k in ("own", "you"): p.tap(f'#tabs [data-list="{k}"]'); p.until(AT(k)); time.sleep(.6); look(f"{k}, radio on")
+    p.tap('#tabs [data-list="t2k"]'); p.until(AT("t2k")); p.js("scrollTo(0,0);0"); time.sleep(.4)
+    for what, q, shut in (("the years", "#year", "#year"), ("the filter", "#sort", "#sort"), ("settings", "#gear", "#closeSet")): p.tap(q); look(what); p.tap(shut); time.sleep(.6)
+    p.js("T2kRadio.stop()"); out = p.done(); air.shutdown(); return out
+
+
+def radio(mode):
+    S, air, script = station(); p = Page(script=script)
     goes = "(async()=>{const t=AIR.currentTime;await new Promise(f=>setTimeout(f,600));return !AIR.paused&&AIR.currentTime>t+.2})()"
     def plays(most):
         t = time.time()
@@ -216,11 +246,12 @@ def update():
     out = p.done(); shutil.rmtree(old, ignore_errors=True); return out
 
 
-PARTS = {"finger": [("finger", finger)], "dead": [("dead", dead)], "monkey": None, "radio": [(f"radio-{m}", functools.partial(radio, m)) for m in ("hang", "break", "refuse", "pause")], "update": [("update", update)]}
+PARTS = {"finger": [("finger", finger)], "dead": [("dead", dead)], "words": None, "monkey": None, "radio": [(f"radio-{m}", functools.partial(radio, m)) for m in ("hang", "break", "refuse", "pause")], "update": [("update", update)]}
 
 
 def main():
-    a = argparse.ArgumentParser(description="Friends2000 under real fingers (see the top of this file)."); a.add_argument("parts", nargs="*"); a.add_argument("--seed", type=int); a.add_argument("--at", type=int, default=4); a = a.parse_args()
+    a = argparse.ArgumentParser(description="Friends2000 under real fingers (see the top of this file)."); a.add_argument("parts", nargs="*"); a.add_argument("--seed", type=int); a.add_argument("--at", type=int, default=4); a.add_argument("--shots"); a = a.parse_args()
+    PARTS["words"] = [(f"words-{w}", functools.partial(words, (w, h), a.shots)) for w, h in ((412, 915), (384, 627))]
     seeds = [a.seed] if a.seed is not None else [1, 2, random.randrange(1000)]      # two that are always the same, and one that isn't
     PARTS["monkey"] = [(f"monkey-{s}", functools.partial(monkey, s)) for s in seeds]
     if any(x not in PARTS for x in a.parts): sys.exit(f"Parts: {', '.join(PARTS)}")

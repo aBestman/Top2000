@@ -1,13 +1,14 @@
 # Friends2000 release helper. Run from anywhere:
 #   powershell -File tools\release.ps1           -> a whole version, v45: only if tools\gate.py passed with exactly these files
 #   powershell -File tools\release.ps1 -Quick    -> a small one, v45.1: tools\gate.py --quick is enough. Only when the owner asks for a quick fix
+#   ... -Seen                                    -> the screens that look different were looked at, one by one, and they're meant to
 #   powershell -File tools\release.ps1 -Check    -> only the quick checks (a few seconds), changes nothing
 #   powershell -File tools\release.ps1 -Back     -> something is badly wrong online: puts the files of the version before this one back here (then the
 #                                                  quick gate and -Quick: phones only take a version with a new number)
 # Checks: every local script/stylesheet the HTML pages load exists, is in the service worker's FILES list and
 # carries the current ?v=; every FILES entry exists; no text file starts with a byte-order mark.
 # Afterwards: commit, push, and tools\live.py says when it's live, whether it's all there and whether it works.
-param([switch]$Check, [switch]$Quick, [switch]$Back)
+param([switch]$Check, [switch]$Quick, [switch]$Back, [switch]$Seen)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -58,6 +59,8 @@ $gate = [IO.File]::ReadAllText($stamp) | ConvertFrom-Json
 if (-not $gate.ok) { Write-Host "Not released: tools\gate.py didn't pass." -ForegroundColor Red; exit 1 }
 if ($gate.files -ne (& py -I -X utf8 "$root\tools\gate.py" --fingerprint)) { Write-Host "Not released: something changed since tools\gate.py ran ($($gate.at))." -ForegroundColor Red; exit 1 }
 if (-not $Quick -and $gate.mode -ne "full") { Write-Host "Not released: a whole version needs the whole gate (tools\gate.py without --quick)." -ForegroundColor Red; exit 1 }
+
+if ($gate.looks -and -not $Seen) { Write-Host "Not released: $($gate.looks) screens look different from the last version. Look at them (.git\gate-pictures), then add -Seen." -ForegroundColor Red; exit 1 }
 
 $main, $small = "$version.0".Split(".")[0, 1]
 $next = if ($Quick) { "$main.$([int]$small + 1)" } else { "$([int]$main + 1)" }

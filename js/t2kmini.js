@@ -50,7 +50,7 @@ window.T2kMini = (() => {
     if (s) $("#miniLike").setAttribute("aria-pressed", hooks.liked(s.song));
     const on = T2kRadio.on(), says = on ? "Pause Radio 2" : "Listen to Radio 2";
     for (const b of [$("#miniPlay"), $("#dropPlay")]) { b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", says); b.title = says; b.classList.toggle("wait", T2kRadio.waiting()); }
-    $("#mini header").classList.toggle("plays", on);
+    $("#mini header").classList.toggle("radio-on", on);
   }
   // The next song in the bar: the line that's over holds on for a moment, then the new one, from above as in the list, pushes it out.
   let turning = null;

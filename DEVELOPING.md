@@ -49,8 +49,9 @@ Pictures are the same every time: no animations and the same "chance" for every 
 1. Look at every page that changed at 412 × 915.
 2. The gate. What changed in the meantime means: again.
    - **A whole version (v45)**: `py -I tools/gate.py`, about ten minutes: all of test.py (also with the real voters), touch.py, frames.py, names that may not be in the repo, and every page of Wrapped next to
-     the last commit. Which pages look different is only said: look at them (`.git/gate-pictures`), it has to be what you meant.
+     the last commit.
    - **A small one (v45.1)**: `py -I tools/gate.py --quick`, a minute and a half. Only when the owner asks for a quick fix: more can slip through.
+   - Both put the screens of the lists, the menus and the player (radio on and off) next to the last commit. What looks different is in `.git/gate-pictures`: look at every one, then `-Seen` at the release, which refuses without it.
 3. `powershell -File tools\release.ps1` (`-Quick` for a small one) raises the version, and refuses if the gate didn't pass with exactly these files. (`-Check`: only the quick checks.)
 4. One commit per version, called `Friends2000 vNN` (the version number in it, everything that goes along in it), push `main`, then `py -I tools/live.py`: waits until it's live, compares every file and taps through the site.
 5. Something badly wrong online: `powershell -File tools\release.ps1 -Back` puts back the files of the version before, then the quick gate and `-Quick`. With a new number, or phones don't take it.

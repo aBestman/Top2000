@@ -1,7 +1,7 @@
 // Service worker: lets Friends2000 open without internet. Only the page's own files are kept; the encrypted lists (lists/) never are.
 // After changing files run tools/release.ps1: it raises VERSION here and the ?v= number of every script and stylesheet, and checks FILES.
 // Other apps at the same address (abestman.github.io) have caches of their own: only touch the ones that start with "top2000-".
-const VERSION = "top2000-v45";
+const VERSION = "top2000-v45.1";
 const NUMBER = VERSION.split("-v")[1];
 const FILES = [
   "./", "index.html", "glass.css",
