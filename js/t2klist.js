@@ -323,9 +323,17 @@
     li = li || (scrollY > 0 ? firstRow((r) => r.bottom > line) : null);
     return { open: opened, id: li ? Number(li.dataset.id) : null, top: li ? li.getBoundingClientRect().top : 0 };
   }
+  // After a jump the browser fills in the blocks it skipped one picture late, and on a phone that's an empty screen for a moment. So the ones around
+  // the place it goes to are drawn beforehand (for Live: `.near`).
+  function ready(li) {
+    const at = li.closest(".hour, .group"), blocks = document.body.classList.contains("timed") ? [at.previousElementSibling, at, at.nextElementSibling].filter(Boolean) : [at];
+    for (const x of blocks) x.style.contentVisibility = "visible";
+    setTimeout(() => { for (const x of blocks) x.style.removeProperty("content-visibility"); }, 700);
+  }
   function putBack(p) {
     const li = p?.id != null && $(`.song[data-id="${p.id}"]`);
     if (!li) return scrollTo(0, 0);
+    ready(li);
     scrollBy(0, li.getBoundingClientRect().top - p.top);
     hold(li, p.top);
   }
@@ -527,6 +535,10 @@
       if (!climb && !calm()) was.animate([{ opacity: 0, scale: ".97", filter: "blur(6px)" }, { opacity: 1, scale: "1", filter: "blur(0)" }], { duration: 420, easing: "cubic-bezier(.2, .8, .3, 1)" });
     } else inPlace(put);
     if (was && was !== li && opened === Number(was.dataset.id)) expand(was);
+    if (h && (old !== h || !h.parentNode.classList.contains("near"))) {        // that hour and the ones next to it are always drawn, or Live leads to an empty screen for a moment
+      for (const x of document.querySelectorAll(".hour.near")) x.classList.remove("near");
+      for (const x of [h.parentNode.previousElementSibling, h.parentNode, h.parentNode.nextElementSibling]) if (x?.matches(".hour")) x.classList.add("near");
+    }
     if (old === h) return;
     if (old) { old.classList.remove("now"); old.querySelector("em").remove(); }
     if (h) { h.classList.add("now"); h.insertAdjacentHTML("beforeend", `<em><a href="https://www.nporadio2.nl/gedraaid" target="_blank" rel="noopener" title="What Radio 2 has played">On air<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8 8 2M3.5 2H8v4.5"/></svg></a></em>`); }
@@ -1182,9 +1194,12 @@
     } else history.replaceState({}, "");
     draw(); mark();
     to && calm() ? reach(to.id) : putBack(kept[k].place);      // to a song: slide() scrolls there
+    T2kMini.settle();                                           // the player is where it belongs at once: the page itself moves already
   }
-  // The page goes along with the drop on the tabs, and fades. `from`: how far your finger already moved it. Only when the drop has landed the other
-  // one is drawn: that takes a moment on a phone, and now nothing moves that could stall. Tap another tab before that and it goes there instead.
+  // The page goes along with the drop on the tabs, and dims. `from`: how far your finger already moved it. Only when the drop has landed the other
+  // one is drawn: that takes a moment on a phone (some 0.3 s), and now nothing moves that could stall. Until then the old one stays, dimmed: the
+  // screen is never empty. Tap another tab before that and it goes there instead.
+  const DIM = 0.4;
   let next = null, off = false;                                 // off: the page is still going away
   async function slide(k, from = 0, to = null) {
     if (busy) { if (to) return; if (off) { next = k; drop.pull(ORDER.indexOf(k)); } else next = k === here() ? null : k; return; }
@@ -1193,15 +1208,15 @@
     busy = off = true;
     const go = (x) => (ORDER.indexOf(x) > ORDER.indexOf(here()) ? -1 : 1), w = innerWidth, way = go(k), far = from + way * Math.min(90, w * 0.2);
     drop.pull(ORDER.indexOf(k));
-    const out = page.animate({ translate: [`${from}px`, `${far}px`], opacity: [1, 0] }, { duration: 170, easing: "cubic-bezier(.35, 0, .6, 1)", fill: "forwards" });
+    const out = page.animate({ translate: [`${from}px`, `${far}px`], opacity: [1, DIM] }, { duration: 170, easing: "cubic-bezier(.35, 0, .6, 1)", fill: "forwards" });
     try { await out.finished; } catch {}
     for (let wait; (wait = drop.landed());) await wait;
     off = false;
     if (next) { k = next; next = null; to = null; }
     page.style.translate = "";
-    if (k !== here()) { page.style.opacity = 0; swap(k, to); await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 300); }); }      // drawn and all, before it moves
+    if (k !== here()) { page.style.opacity = DIM; swap(k, to); await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 300); }); }      // drawn and all, before it moves
     out.cancel();
-    const last = page.animate([{ translate: `${-way * Math.min(56, w * 0.14)}px`, opacity: 0 }, { opacity: 1, offset: 0.6 }, { translate: "0px", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
+    const last = page.animate([{ translate: `${-way * Math.min(56, w * 0.14)}px`, opacity: DIM }, { opacity: 1, offset: 0.5 }, { translate: "0px", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.16, .8, .2, 1)" });
     page.style.opacity = "";
     try { await last.finished; } catch {}
     busy = false;

@@ -213,7 +213,7 @@ window.T2kMini = (() => {
   // Its top, its bottom and its sides are three springs between the bar (0) and the card (1). The end that's nearest to where it goes leads, the
   // other one is pulled along: that makes it long and thin on the way, and a little too big when it lands. It can turn round halfway.
   const edge = { top: { p: 1, v: 0 }, bottom: { p: 1, v: 0 }, side: { p: 1, v: 0 } };
-  let frame = 0, last = 0;
+  let frame = 0, last = 0, fresh = 0;                           // fresh: its first pictures, while the browser still draws the place it goes to
   const mix = (a, b, t) => a + (b - a) * t, clip = (t) => Math.max(0, Math.min(1, t));
   function rest(had) {                                           // no movement (anymore)
     cancelAnimationFrame(frame); frame = 0;
@@ -228,11 +228,12 @@ window.T2kMini = (() => {
     climbing?.();
     drop.hidden = false; drop.classList.add("moving"); box.style.willChange = "opacity";      // on a sheet of its own, or its shadows are drawn again for every picture
     drop.classList.toggle("red", red);
-    if (!frame) { last = 0; frame = requestAnimationFrame(step); }
+    if (!frame) { last = 0; fresh = 2; frame = requestAnimationFrame(step); }
   }
   function step(now) {
     if (!li?.isConnected) return rest();
-    const to = seen ? 1 : 0, dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016), b = (red && ($("#live").offsetWidth ? $("#live").getBoundingClientRect() : spot)) || $("#dropAt").getBoundingClientRect(), c = li.getBoundingClientRect();
+    const to = seen ? 1 : 0, dt = fresh > 0 ? (fresh--, 0.004) : Math.min(0.025, last ? (now - last) / 1000 : 0.016),      // a hitch makes it wait, not jump
+      b = (red && ($("#live").offsetWidth ? $("#live").getBoundingClientRect() : spot)) || $("#dropAt").getBoundingClientRect(), c = li.getBoundingClientRect();
     last = now;
     const hi = hooks.top(), lo = hooks.foot(), top = Math.max(hi - c.height, Math.min(lo, c.top)), up = top + c.height / 2 < b.top;      // far away it's just off screen
     for (const [k, e] of Object.entries(edge)) {
@@ -248,6 +249,7 @@ window.T2kMini = (() => {
     if (red) $("#live").style.opacity = 1 - clip(way * 6);
     drop.style.setProperty("--wet", clip(Math.min(way, 1 - way) * 3.2 + long).toFixed(3));
     Object.assign($("#dropLine").style, { opacity: clip(1 - way * 4), bottom: up ? "0" : "auto", top: up ? "auto" : "0" });
+    Object.assign($("#dropArt").style, { width: `${c.width}px`, height: `${c.height}px`, transform: `translate(${((w - c.width) / 2).toFixed(1)}px, ${((h - c.height) / 2).toFixed(1)}px)` });
     $("#dropArt").style.opacity = red ? clip((way - 0.12) * 2) : mix(1, 0.55, clip(long * 2));
     box.style.opacity = clip((way - 0.55) / 0.35);
     frame = requestAnimationFrame(step);
@@ -271,5 +273,5 @@ window.T2kMini = (() => {
     addEventListener("scroll", look, { passive: true });
     addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; plotted = false; draw(); } look(); });
   }
-  return { start, cover, put, home, climb, seen: () => seen, pace: (x) => (pace = x) };
+  return { start, cover, put, home, climb, settle: () => check(true), seen: () => seen, pace: (x) => (pace = x) };
 })();
