@@ -117,42 +117,100 @@
   // ---------------------------------------------------------------- a song opened: its position in every edition
   let opened = null;                                            // song id; one at a time
   const SIDE = 12, TALL = { H: 190, TOP: 36, LOW: 138, AXIS: 164, up: 13, down: 21, year: 19 };   // the margin; the chart's height, the band of the line, the axis, and how far the texts are from their marks
+  // The Top 2000: always the same scale, #1 to #2,000, with a faint line at every 500 places and every ten years. A magnifier leaves out the blocks of 500
+  // the song never was in; a line that's nearly flat (at most FLAT places between best and worst) goes as high as it can. A list of friends has a ranking of its own: always filled.
+  const FLAT = 250, fixed = (L) => L === Engine.t2k.data();
+  function closer(s, L) {                                       // what the magnifier shows: { from, to }, own: only the song's own places; nothing: it wouldn't help
+    const all = s.p.filter(Boolean), best = Math.min(...all), worst = Math.max(...all), low = Math.min(1500, Math.floor(best / 500) * 500), from = low || 1, to = Math.max(low + 500, Math.ceil(worst / 500) * 500);
+    if (!fixed(L) || all.length < 2) return null;
+    return worst > best && worst - best <= FLAT ? { own: true } : from > 1 || to < 2000 ? { from, to } : null;
+  }
+  let charts = 0;
+  // The magnifier is in the lower left corner. Does the line come there? A flat one then stops above it, zoomed in (low); otherwise the magnifier goes up (up).
+  function corner(s, L, w, size) {
+    const { LOW } = size, x = (i) => SIDE + (i / Math.max(L.years.length - 1, 1)) * (w - 2 * SIDE), all = s.p.filter(Boolean), best = Math.min(...all), worst = Math.max(...all);
+    const busy = (y) => s.p.some((p, i) => p && x(i) < 55 && y(p) > 117) || (x(s.p.lastIndexOf(worst)) < 98 && y(worst) > 100) || (x(s.p.lastIndexOf(best)) < 98 && y(best) > 131);
+    const near = busy(height(s, L, size, 1)), own = closer(s, L).own, up = busy(height(s, L, size)) || (near && !own);
+    return { up, low: near && !up ? 99 : LOW };
+  }
+  function height(s, L, { TOP, LOW, AXIS }, zoom = 0, low = LOW) {          // position -> how far down; zoom: 0 = the fixed scale, 1 = closer, between: on its way
+    const all = s.p.filter(Boolean), best = Math.min(...all), far = Math.max(Math.max(...all) - best, 9);      // at least 10 places high: #1 to #3 is no cliff
+    const { from, to } = closer(s, L) || {}, full = from ? (p) => TOP + ((p - from) / (to - from)) * (AXIS - TOP) : (p) => TOP + ((p - best) / far) * (low - TOP), same = (p) => TOP + ((p - 1) / 1999) * (AXIS - TOP);      // the bottom line is #2,000
+    return fixed(L) ? (p) => same(p) + (full(p) - same(p)) * zoom : full;
+  }
   // Highest position on top, so up is better. A year without the song breaks the line.
-  function chart(s, w, L, { H, TOP, LOW, AXIS, up, down, year } = TALL) {
-    const T = L, n = T.years.length, x = (i) => SIDE + (i / Math.max(n - 1, 1)) * (w - 2 * SIDE);
+  function chart(s, w, L, size, zoom) {
+    const { H, TOP, AXIS, up, down, year } = size, T = L, grid = fixed(L), glass = closer(s, L) && corner(s, L, w, size), y = height(s, L, size, zoom, glass?.low), n = T.years.length, x = (i) => SIDE + (i / Math.max(n - 1, 1)) * (w - 2 * SIDE);
     const inList = s.p.map((p, i) => (p ? i : -1)).filter((i) => i >= 0), all = inList.map((i) => s.p[i]);
     const best = Math.min(...all), worst = Math.max(...all);
-    const y = (p) => TOP + ((p - best) / Math.max(worst - best, 9)) * (LOW - TOP);   // at least 10 places high: #1 to #3 is no cliff
-    let d = "", alone = "";
+    let d = "", alone = "", soft = glass ? `<circle cx="${SIDE + 17}" cy="${glass.up ? 14 : AXIS - 21}" r="29" fill="url(#soft)"/>` : "";                                      // soft: where the lines fade away, around a dot, its text and the magnifier
     for (const i of inList) {
       d += `${s.p[i - 1] ? "L" : "M"}${x(i).toFixed(1)} ${y(s.p[i]).toFixed(1)}`;
       if (!s.p[i - 1] && !s.p[i + 1]) alone += `<circle class="alone" cx="${x(i)}" cy="${y(s.p[i])}" r="3"/>`;
     }
-    const mark = (p, cls, dy) => {
-      const at = inList.filter((i) => s.p[i] === p), i = at.at(-1), cx = x(i);
-      return `<circle class="${cls}" cx="${cx}" cy="${y(p)}" r="6"/><text class="val" y="${y(p) + dy}" x="${cx < 60 ? 2 : cx > w - 60 ? w - 2 : cx}" text-anchor="${cx < 60 ? "start" : cx > w - 60 ? "end" : "middle"}">#${fmt(p)} · ${at.length > 1 ? `${at.length} times` : T.years[i]}</text>`;
+    // where a text begins: in the middle under or above its dot, but not past the sides, nor under the magnifier if that's up there
+    const place = (cx, wide, base) => { const low = glass?.up && base < TOP + 11 ? SIDE + 41 : cx < 60 ? 2 : -99; return cx - wide / 2 < low ? [low, "start"] : cx > w - 60 ? [w - 2, "end"] : [cx, "middle"]; };
+    const spotOf = (p) => { const at = inList.filter((i) => s.p[i] === p), i = at.at(-1); return { cx: x(i), says: `#${fmt(p)} · ${at.length > 1 ? `${at.length} times` : T.years[i]}` }; };
+    // On the fixed scale a text doesn't always fit between its dot and the years: then it goes above the dot, or beside it, clear of the best one.
+    const lowText = () => {
+      const a = spotOf(best), b = spotOf(worst), wide = (q) => q.says.length * 7.4, left = (q, base) => { const [l, from] = place(q.cx, wide(q), base); return from === "start" ? l : from === "end" ? l - wide(q) : l - wide(q) / 2; };
+      const Y = y(worst), hits = (l, base) => { const r = l + wide(b), t = base - 12, u = base + 4, by = y(best), al = left(a, by - up);
+        return (r > a.cx - 8 && l < a.cx + 8 && u > by - 8 && t < by + 8) || (r > al - 4 && l < al + wide(a) + 4 && u > by - up - 12 && t < by - up + 4); };
+      if (!grid || Y + down <= AXIS - 5) return { dy: down };
+      const past = Math.abs(a.cx - b.cx) + 12, beside = (side, gap) => ({ dy: Math.min(4.5, AXIS - 5 - Y), l: side > 0 ? b.cx + gap : b.cx - gap - wide(b), side, gap }), away = b.cx < a.cx ? -1 : 1;
+      const tries = [{ dy: -up, l: left(b, Y - up) }, beside(away, 12), beside(-away, 12), beside(-away, past)];      // the last one: past the best one's dot
+      const fits = (q) => q.l >= 0 && q.l + wide(b) <= w;
+      return tries.find((q) => fits(q) && !hits(q.l, Y + q.dy)) || { ...(fits(tries[3]) ? tries[3] : tries[1]), lift: 9 };      // both at the very bottom: the best one's text a bit higher
+    };
+    const mark = (p, cls, { dy, side, gap }) => {
+      const { cx, says } = spotOf(p), half = says.length * 3.7, [tx, from] = side ? [cx + side * gap, side > 0 ? "start" : "end"] : place(cx, half * 2, y(p) + dy);
+      const spot = `cx="${cx}" cy="${y(p)}"`;
+      soft += `<ellipse cx="${tx + (from === "start" ? half : from === "end" ? -half : 0)}" cy="${y(p) + dy - 4.5}" rx="${half + 11}" ry="15" fill="url(#soft)" opacity=".88"/><circle ${spot} r="13.5" fill="url(#soft)" opacity=".88"/>`;
+      return `<circle class="${cls}" ${spot} r="4.5"/><text class="val" y="${y(p) + dy}" x="${tx}" text-anchor="${from}">${says}</text>`;
     };
     // Out since 2000 or later: the editions before that are shaded, up to a line. (The year itself still counts.)
     const out = T.years.indexOf(s.y), edge = out > 0 ? x(out - 0.5) : 0;
     const closed = out > 0 ? `<rect class="closed" x="${SIDE}" y="${TOP - 8}" width="${edge - SIDE}" height="${AXIS - TOP + 8}" fill="url(#hatch)"/>
       <path class="release" d="M${edge} ${TOP - 8}V${AXIS}"/>` : "";
-    const ticks = [...new Set([0, 1, 2, 3].map((k) => Math.round((k / 3) * (n - 1))))], end = ticks.length - 1;
-    return `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="${out > 0 ? `Released in ${s.y}. ` : ""}${esc(inList.map((i) => `${T.years[i]}: ${s.p[i]}`).join(", "))}">
-      ${closed}<path class="axis" d="M${SIDE} ${AXIS}H${w - SIDE}"/>${ticks.map((i, k) => `<text x="${k === 0 ? 2 : k === end ? w - 2 : x(i)}" y="${AXIS + year}" text-anchor="${k === 0 ? "start" : k === end ? "end" : "middle"}">${T.years[i]}</text>`).join("")}
-      <path class="cross" d=""/><path class="line" d="${d}"/>${alone}${worst > best ? mark(worst, "worst", down) : ""}${mark(best, "best", -up)}<circle class="here" r="5" cy="-20"/></svg>`;
+    const tens = grid ? T.years.map((v, i) => (v % 10 ? -1 : i)).filter((i) => i >= 0) : [];
+    const ticks = grid ? [...tens, ...(n - 1 - (tens.at(-1) ?? -9) > 3 ? [n - 1] : [])] : [...new Set([0, 1, 2, 3].map((k) => Math.round((k / 3) * (n - 1))))], end = ticks.length - 1;
+    const low = worst > best ? lowText() : null, marks = `${low ? mark(worst, "worst", low) : ""}${mark(best, "best", { dy: -up - (low?.lift || 0) })}`, id = `fade${++charts}`;
+    const rows = [1, 500, 1000, 1500].filter((p) => y(p) > TOP - 1 && y(p) < AXIS - 2);      // zoomed in: the others are out of sight
+    const guides = grid ? `<path class="guide dots" d="${rows.map((p) => `M${SIDE} ${y(p).toFixed(1)}H${w - SIDE}`).join("")}"/><path class="guide" d="${tens.map((i) => `M${x(i).toFixed(1)} ${TOP}V${AXIS}`).join("")}"/>` : "";
+    return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${H}"><rect width="${w}" height="${H}" fill="#fff"/>${soft}</mask>
+      <g mask="url(#${id})">${closed}${guides}</g><path class="axis" d="M${SIDE} ${AXIS}H${w - SIDE}"/>${ticks.map((i, k) => `<text x="${k === 0 && !grid ? 2 : k === end ? w - 2 : x(i)}" y="${AXIS + year}" text-anchor="${k === 0 && !grid ? "start" : k === end ? "end" : "middle"}">${T.years[i]}</text>`).join("")}
+      <path class="cross" d=""/><g mask="url(#${id})"><path class="line" d="${d}"/>${alone}</g>${marks}<circle class="here" r="5" cy="-20"/>`;
   }
   const caption = (s, L = T) => `Position in ${kind === "own" && L === T ? `${esc(T.name)}, ` : ""}each edition${L.years.indexOf(s.y) > 0 ? ` · released in ${s.y}` : ""}`;
   function plotIn(plot, text, s, L = T, size = TALL) {                       // draws it, and lets you read it; false: there's no room yet
     const w = Math.round(plot.clientWidth);
     if (!w) return false;
-    plot.innerHTML = chart(s, w, L, size);
-    const T = L, svg = plot.firstChild, { TOP, LOW, AXIS } = size;
+    const T = L, { H, TOP, AXIS } = size, near = closer(s, L), glass = near && corner(s, L, w, size);
+    const words = () => (near?.from && plot.dataset.zoom ? `From #${fmt(near.from)} to #${fmt(near.to)}` : caption(s, L));      // which part of the scale you see
+    let zoom = glass && plot.dataset.zoom ? 1 : 0, turn = 0;
+    plot.innerHTML = `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="${T.years.indexOf(s.y) > 0 ? `Released in ${s.y}. ` : ""}${esc(T.years.map((v, i) => (s.p[i] ? `${v}: ${s.p[i]}` : "")).filter(Boolean).join(", "))}"></svg>${glass ? `<button type="button" class="zoom${glass.up ? " up" : ""}">${icon("M4 7a5 5 0 1 0 10 0a5 5 0 1 0-10 0M5.4 10.6 2 14")}</button>` : ""}`;
+    const svg = plot.firstChild, b = plot.querySelector(".zoom"), show = () => (svg.innerHTML = chart(s, w, L, size, zoom));
+    show();
+    if (b) {                                                    // the magnifier: the scale runs to a part of it, and back
+      const say = () => { b.setAttribute("aria-pressed", Boolean(plot.dataset.zoom)); b.title = plot.dataset.zoom ? "Zoom out" : "Zoom in"; b.setAttribute("aria-label", b.title); }; say();
+      b.addEventListener("click", () => {
+        if (plot.dataset.zoom) delete plot.dataset.zoom; else plot.dataset.zoom = 1;
+        say(); text.textContent = words();
+        const me = ++turn, from = zoom, to = plot.dataset.zoom ? 1 : 0, t0 = performance.now(), ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 280;
+        const step = (now) => {
+          if (me !== turn || !svg.isConnected) return;
+          const q = ms ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1; zoom = from + (to - from) * (1 - (1 - q) ** 3); show();
+          if (q < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+    }
     const point = (e) => {                                      // slide over the chart to read each edition
       const n = T.years.length, i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - svg.getBoundingClientRect().left - SIDE) / (w - 2 * SIDE)) * (n - 1))));
-      const p = s.p[i], x = SIDE + (i / Math.max(n - 1, 1)) * (w - 2 * SIDE), all = s.p.filter(Boolean), best = Math.min(...all);
+      const p = s.p[i], x = SIDE + (i / Math.max(n - 1, 1)) * (w - 2 * SIDE);
       svg.querySelector(".cross").setAttribute("d", `M${x} ${TOP - 8}V${AXIS}`);
       svg.querySelector(".here").setAttribute("cx", x);
-      svg.querySelector(".here").setAttribute("cy", p ? TOP + ((p - best) / Math.max(Math.max(...all) - best, 9)) * (LOW - TOP) : -20);
+      svg.querySelector(".here").setAttribute("cy", p ? height(s, L, size, zoom, glass?.low)(p) : -20);
       text.innerHTML = `<b>${T.years[i]}</b> ${p ? `#${fmt(p)}` : T.years[i] < s.y ? "not out yet" : "not in the list"}`;
     };
     svg.addEventListener("pointerdown", point);
@@ -160,7 +218,7 @@
     svg.addEventListener("pointerleave", (e) => {
       if (e.pointerType !== "mouse") return;                    // after a tap the reading stays
       svg.querySelector(".cross").setAttribute("d", ""); svg.querySelector(".here").setAttribute("cy", -20);
-      text.textContent = caption(s, L);
+      text.textContent = words();
     });
     return true;
   }
@@ -553,14 +611,7 @@
     if (here() === "t2k") $("#live").click();
   }
   navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "live" && T) live(); });
-  if (location.hostname === "localhost") window.T2kRadioTest = { clock: clockNow, poll: listen, forget: () => (heard = null) };      // for tools/smoke.js
-  // Only on localhost (not with ?dev=0): go to the next song by hand, to see how the player does it, and at a quarter of the speed.
-  if (location.hostname === "localhost" && new URLSearchParams(location.search).get("dev") !== "0") {
-    document.body.insertAdjacentHTML("beforeend", `<div class="trial"><button type="button">Next song</button><button type="button" aria-pressed="false">Slow</button></div>`);
-    const [next, slow] = document.querySelectorAll(".trial button");
-    next.addEventListener("click", () => { ahead++; if (T) onAir(); });
-    slow.addEventListener("click", () => { const on = slow.getAttribute("aria-pressed") !== "true"; slow.setAttribute("aria-pressed", on); T2kMini.pace(on ? 0.25 : 1); T2kFlow.pace(on ? 0.25 : 1); });
-  }
+  if (location.hostname === "localhost") window.T2kRadioTest = { clock: clockNow, poll: listen, forget: () => (heard = null), next: () => { ahead++; onAir(); } };      // for tools/smoke.js and tools/frames.py
   const season = () => { if (T && !view && kind === "t2k" && !artist && hoursOf(year) && Boolean(airing()) !== document.body.classList.contains("timed")) inPlace(draw); };      // it began or ended while the page was open
   setInterval(() => { season(); listen(); }, 20000); setTimeout(listen, 1500);
   document.addEventListener("visibilitychange", () => { if (T && !document.hidden) { season(); onAir(); listen(); } });

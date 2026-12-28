@@ -50,7 +50,6 @@ window.T2kFlow = (() => {
 
   // seat(): the element it grows out of (null: it comes up in its own place). spot(): the button on it. under: the seat lies over it, and tints the neck.
   const SPEED = 1.5;                                            // of everything here and of the tabs
-  let pace = SPEED;
   function pour(el, { seat, spot, under = false, step = 5 }) {
     const top = el.hasAttribute("popover"), shown = () => (top ? el.open : !el.hidden), edges = ["l", "t", "r", "b"];
     let stage = null, sheet0 = null, fill, line, skin, rim, e = null, goal = 0, frame = 0, last = 0, home = null, glass = null, fresh = false;
@@ -103,7 +102,7 @@ window.T2kFlow = (() => {
       return sheet({ P, S, dir, from, h, X, Y, R: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, SR: S ? parseFloat(getComputedStyle(own).borderTopLeftRadius) || 0 : 0 });
     }
     function paint(now) {
-      const dt = tick(now, last) * pace, H = look();
+      const dt = tick(now, last) * SPEED, H = look();
       last = now;
       if (!H || !stage) return rest();
       const { P, S, dir, from, R } = H, near = { b: "t", t: "b", l: "r" }[dir];
@@ -182,5 +181,5 @@ window.T2kFlow = (() => {
     });
     el.addEventListener("click", (e) => { const b = hit(e); if (b) f(e, b); });
   }
-  return { clip, mix, smooth, still, box, melt, spring, trace, pour, tap, pace: (x) => (pace = x * SPEED), time: (now, last) => tick(now, last) * pace };
+  return { clip, mix, smooth, still, box, melt, spring, trace, pour, tap, time: (now, last) => tick(now, last) * SPEED };
 })();

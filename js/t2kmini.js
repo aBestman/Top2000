@@ -118,7 +118,7 @@ window.T2kMini = (() => {
       const gap0 = (d - b.height) / 2, gap1 = (d2 - H) / 2, seam0 = b.height + gap0, seam1 = H + gap1, HOLD = 0.5, TOUCH = 0.52, flow = { p: 0, v: 0 }, roll = { p: 0, v: 0 }, neck = { p: 0, v: 0 };
       const spring = (e, to, k, z, dt) => { for (let i = 0; i < 6; i++) { e.v += (k * (to - e.p) - 2 * z * Math.sqrt(k) * e.v) * dt / 6; e.p += e.v * dt / 6; } };
       let t = 0, came = Infinity, last = 0, free = performance.now() - touched < 900, id = 0, off = 0;      // off: since when they're apart again
-      const mid = middle(to), stop = (e) => { if (!e.target.closest?.(".trial")) free = true; }, hands = ["pointerdown", "wheel", "keydown"], slide = (p) => { const far = to.getBoundingClientRect().top - mix(b.top, mid, p); if (!free && Math.abs(far) >= 0.5) scrollBy(0, far); };
+      const mid = middle(to), stop = () => { free = true; }, hands = ["pointerdown", "wheel", "keydown"], slide = (p) => { const far = to.getBoundingClientRect().top - mix(b.top, mid, p); if (!free && Math.abs(far) >= 0.5) scrollBy(0, far); };
       for (const e of hands) addEventListener(e, stop, { passive: true, capture: true });      // you scroll yourself
       const end = climbing = () => {
         climbing = null; cancelAnimationFrame(id); stage.remove(); to.classList.remove("climbs"); was.style.removeProperty("opacity");
@@ -127,7 +127,7 @@ window.T2kMini = (() => {
       };
       const paint = (now) => {
         if (!to.isConnected) return end();
-        const dt = Math.max(0, Math.min(0.05, last ? (now - last) / 1000 : 0)) * pace; last = now; t += dt;
+        const dt = Math.max(0, Math.min(0.05, last ? (now - last) / 1000 : 0)); last = now; t += dt;
         const q = clip(t / HOLD), far = t - HOLD, ease = q * q * (3 - 2 * q), joined = q >= TOUCH && !off;
         if (far > 0) { spring(flow, 1, 105, 0.74, dt); spring(roll, 1, 70, 0.9, dt); }
         const u = flow.p, shut = clip((u - 0.62) / 0.3);          // how far the neck is closing again
@@ -186,6 +186,10 @@ window.T2kMini = (() => {
     const r = li.getBoundingClientRect();
     return Math.min(r.bottom, lo) - Math.max(r.top, hi) > r.height * (seen ? 0.2 : 0.32);
   }
+  // Not only scrolling moves the card: a song above it that opens or closes does too. So its row itself is watched, in steps of a hundredth.
+  let asked = 0;
+  const look = () => { asked ||= requestAnimationFrame(() => { asked = 0; check(); }); };
+  const watch = new IntersectionObserver(look, { threshold: Array.from({ length: 101 }, (_, i) => i / 100) });
   function check(cut) {                                          // cut: no way from one to the other (another list, another tab)
     if (!hooks) return;
     const was = seen, had = bar;
@@ -203,6 +207,7 @@ window.T2kMini = (() => {
   function put(row, x) {                                         // from js/t2klist.js, every time something can have changed
     const cut = !li?.isConnected || !row;
     if (row !== li && climbing) climbing();
+    if (row !== li) { watch.disconnect(); if (row) watch.observe(row); }
     li = row; may = x;
     if (row && box.parentNode !== row) { box.parentNode.classList.remove("hosts"); row.append(box); row.classList.add("hosts"); }
     if (!row) home();
@@ -307,11 +312,10 @@ window.T2kMini = (() => {
       if (b.dataset.label) return hooks.label(b.dataset.label);
       b.dataset.artist ? hooks.artist(b.dataset.artist) : b.dataset.voter ? hooks.voter(b.dataset.voter) : hooks.go(hooks.song().song.id);
     });
-    let asked = 0, w = innerWidth;
+    let w = innerWidth;
     for (const e of ["touchmove", "wheel"]) addEventListener(e, () => { touched = performance.now(); }, { passive: true });      // a list that still coasts isn't pulled another way
-    const look = () => { asked ||= requestAnimationFrame(() => { asked = 0; check(); }); };
     addEventListener("scroll", look, { passive: true });
     addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; plotted = false; draw(); } look(); });
   }
-  return { start, cover, put, home, climb, wait: () => { waits = true; }, settle: () => { waits = false; check(true); }, seen: () => seen, pace: (x) => (pace = x) };
+  return { start, cover, put, home, climb, wait: () => { waits = true; }, settle: () => { waits = false; check(true); }, seen: () => seen };
 })();

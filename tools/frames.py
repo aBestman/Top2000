@@ -25,7 +25,7 @@ MOVES = [
     ("a message", tap(".song [data-label]"), 400, ""), ("the badges unfold", tap("#sort"), 350, ""), ("the badges fold", tap("#sort"), 300, ""),
     ("a song opens", tap(".song .open"), 350, "scrollTo(0,0)"),
     ("the player comes", tap("#live"), 600, "scrollTo(0,0)"), ("the player goes", "scrollBy(0,900)", 600, tap("#live")),
-    ("the next song", "[...document.querySelectorAll('.trial button')][0].click()", 1500, tap("#live")),
+    ("the next song", "T2kRadioTest.next()", 1500, tap("#live")),
 ]
 GOES = [("to the friends' list", tap('[data-list="own"]')), ("to Stats", tap('[data-list="you"]')), ("back to the friends", tap('[data-list="own"]')), ("to the Top 2000", tap('[data-list="t2k"]')),
         ("Live, from the top", tap("#live")), ("Live again", tap("#live"))]
