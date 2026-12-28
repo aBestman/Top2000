@@ -214,12 +214,51 @@ window.T2kMini = (() => {
   // Its top, its bottom and its sides are three springs between the bar (0) and the card (1). The end that's nearest to where it goes leads, the
   // other one is pulled along: that makes it long and thin on the way, and a little too big when it lands. It can turn round halfway.
   const edge = { top: { p: 1, v: 0 }, bottom: { p: 1, v: 0 }, side: { p: 1, v: 0 } };
+  // The shape itself, on a sheet as big as the screen that never changes size (.ink): x0, y0 its corner, r its rounding, wet how much light there is on it.
+  const sheet = $("#dropInk"), pen = sheet.getContext("2d");
+  let sharp = 0, was = [0, 0, 0, 0], cover0 = null, dark = null;      // sharp: pixels per point (2.5 is plenty for what moves, and a third less work than 3); was: what was drawn last, only that is wiped; dark: the cover as it's in the bar, made once per song
+  function lay() {                                               // the size of the screen; only then does the browser make a new sheet
+    sharp = Math.min(2.5, devicePixelRatio);
+    const w = Math.round(sheet.clientWidth * sharp), h = Math.round(sheet.clientHeight * sharp);
+    if (w && (sheet.width !== w || sheet.height !== h)) { sheet.width = w; sheet.height = h; }
+  }
+  function sleeve(w, h) {
+    const img = $("#dropArt").lastElementChild;
+    if (!img?.naturalWidth) return null;
+    if (cover0 !== img || dark.w !== w || dark.h !== h) {
+      const c = document.createElement("canvas"), p = c.getContext("2d"), W = c.width = Math.round(w * 2), H = c.height = Math.round(h * 2), k = Math.max(W / img.naturalWidth, H / img.naturalHeight), g = p.createLinearGradient(0, 0, W, 0);
+      p.drawImage(img, (W - img.naturalWidth * k) / 2, (H - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+      g.addColorStop(0, "rgba(10, 10, 11, .84)"); g.addColorStop(1, "rgba(10, 10, 11, .72)"); p.fillStyle = g; p.fillRect(0, 0, W, H);
+      cover0 = img; dark = { c, w, h };
+    }
+    return dark.c;
+  }
+  function ink(x0, y0, w, h, r, wet, art, W, H) {               // art: how much of the cover (W by H, around the middle) you see
+    pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(...was);
+    was = [Math.floor((x0 - 2) * sharp), Math.floor((y0 - 2) * sharp), Math.ceil((w + 4) * sharp) + 1, Math.ceil((h + 4) * sharp) + 1];
+    pen.setTransform(sharp, 0, 0, sharp, x0 * sharp, y0 * sharp);
+    const shape = new Path2D(); shape.roundRect(0, 0, w, h, r);
+    pen.fillStyle = red ? "#d9151b" : "#141417"; pen.fill(shape);
+    pen.save(); pen.clip(shape);
+    const pic = art > 0.01 && sleeve(W, H);
+    if (pic) { pen.globalAlpha = art; pen.drawImage(pic, (w - W) / 2, (h - H) / 2, W, H); pen.globalAlpha = 1; }
+    if (wet > 0.01) {                                            // the light that runs over it, at a slant
+      const a = 115 * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), far = (Math.abs(w * dx) + Math.abs(h * dy)) / 2, g = pen.createLinearGradient(w / 2 - dx * far, h / 2 - dy * far, w / 2 + dx * far, h / 2 + dy * far);
+      for (const [at, how] of [[0.22, 0], [0.44, 0.3], [0.54, 0.07], [0.7, 0]]) g.addColorStop(at, `rgba(255, 255, 255, ${how * wet})`);
+      pen.fillStyle = g; pen.fillRect(0, 0, w, h);
+    }
+    pen.restore();
+    const edge = (y, a, b) => { const g = pen.createLinearGradient(0, y, 0, h - y), k = Math.min(0.5, r / h); g.addColorStop(0, `rgba(255, 255, 255, ${a})`); g.addColorStop(k, "rgba(255, 255, 255, 0)"); g.addColorStop(1 - k, "rgba(255, 255, 255, 0)"); g.addColorStop(1, `rgba(255, 255, 255, ${b})`); return g; };
+    const line = (y, wide) => { const p = new Path2D(); p.roundRect(y, y, w - 2 * y, h - 2 * y, Math.max(0, r - y)); pen.lineWidth = wide; pen.stroke(p); };
+    pen.strokeStyle = "rgba(255, 255, 255, .17)"; line(0.5, 1);
+    pen.strokeStyle = edge(1, 0.7 * wet, 0.4 * wet); line(1.75, 1.5);
+  }
   let frame = 0, last = 0, fresh = 0;                           // fresh: its first pictures, while the browser still draws the place it goes to
   const mix = (a, b, t) => a + (b - a) * t, clip = (t) => Math.max(0, Math.min(1, t));
   function rest(had) {                                           // no movement (anymore)
     cancelAnimationFrame(frame); frame = 0;
     for (const e of Object.values(edge)) { e.p = seen ? 1 : 0; e.v = 0; }
-    drop.classList.remove("moving", "red"); box.style.willChange = ""; drop.removeAttribute("style"); $("#dropLine").removeAttribute("style"); $("#dropArt").removeAttribute("style");
+    drop.classList.remove("moving", "red"); box.style.willChange = ""; drop.removeAttribute("style"); $("#dropLine").removeAttribute("style"); sheet.hidden = true;
     box.style.opacity = seen ? "" : 0; $("#live").style.opacity = "";
     drop.hidden = !bar;
     if (bar && had === false && !still()) drop.animate([{ scale: ".3 .8", opacity: 0, transformOrigin: "50% 100%" }, { scale: "1.04 .94", opacity: 1, offset: 0.55, transformOrigin: "50% 100%" }, { scale: "1", opacity: 1, transformOrigin: "50% 100%" }], { duration: 340, easing: "cubic-bezier(.2, .8, .3, 1)" });
@@ -229,11 +268,12 @@ window.T2kMini = (() => {
     climbing?.();
     drop.hidden = false; drop.classList.add("moving"); box.style.willChange = "opacity";      // on a sheet of its own, or its shadows are drawn again for every picture
     drop.classList.toggle("red", red);
+    if (sheet.hidden) { sheet.hidden = false; lay(); pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, sheet.width, sheet.height); }
     if (!frame) { last = 0; fresh = 2; frame = requestAnimationFrame(step); }
   }
   function step(now) {
     if (!li?.isConnected) return rest();
-    const to = seen ? 1 : 0, dt = fresh > 0 ? (fresh--, 0.004) : Math.max(0, Math.min(0.025, last ? (now - last) / 1000 : 0.016)),      // a hitch makes it wait, not jump
+    const to = seen ? 1 : 0, dt = fresh > 0 ? (fresh--, 0.004) : Math.max(0, Math.min(0.036, last ? (now - last) / 1000 : 0.016)),      // a hitch makes it wait, not jump; 30 pictures a second is still its own speed
       b = (red && ($("#live").offsetWidth ? $("#live").getBoundingClientRect() : spot)) || $("#dropAt").getBoundingClientRect(), c = li.getBoundingClientRect();
     last = now;
     const hi = hooks.top(), lo = hooks.foot(), top = Math.max(hi - c.height, Math.min(lo, c.top)), up = top + c.height / 2 < b.top;      // far away it's just off screen
@@ -245,13 +285,12 @@ window.T2kMini = (() => {
     if (Object.values(edge).every((e) => (to ? e.p > 0.965 : Math.abs(e.p) < 0.004 && Math.abs(e.v) < 0.06))) { rest(); if (bar) roll(); return; }
     const y0 = mix(b.top, top, T.p), y1 = Math.max(y0 + 34, mix(b.bottom, top + c.height, B.p)), thin = Math.min(0.42, long * 1.05) * mix(b.width, c.width, clip(X.p)) / 2;
     const x0 = mix(b.left, c.left, X.p) + thin, x1 = mix(b.right, c.right, X.p) - thin, w = x1 - x0, h = y1 - y0;
-    Object.assign(drop.style, { transform: `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`, width: `${w.toFixed(1)}px`, height: `${h.toFixed(1)}px`, borderRadius: `${Math.min(w / 2, h / 2, mix(30, 22, way) + long * 150).toFixed(1)}px`,
-      opacity: Math.min(1 - clip((way - 0.72) / 0.24), red ? clip(way * 9) : 1) });
+    sheet.style.opacity = Math.min(1 - clip((way - 0.72) / 0.24), red ? clip(way * 9) : 1);
+    ink(x0, y0, w, h, Math.min(w / 2, h / 2, mix(30, 22, way) + long * 150), clip(Math.min(way, 1 - way) * 3.2 + long), red ? clip((way - 0.12) * 2) : mix(1, 0.55, clip(long * 2)), c.width, c.height);
     if (red) $("#live").style.opacity = 1 - clip(way * 6);
-    drop.style.setProperty("--wet", clip(Math.min(way, 1 - way) * 3.2 + long).toFixed(3));
-    Object.assign($("#dropLine").style, { opacity: clip(1 - way * 4), bottom: up ? "0" : "auto", top: up ? "auto" : "0" });
-    Object.assign($("#dropArt").style, { width: `${c.width}px`, height: `${c.height}px`, transform: `translate(${((w - c.width) / 2).toFixed(1)}px, ${((h - c.height) / 2).toFixed(1)}px)` });
-    $("#dropArt").style.opacity = red ? clip((way - 0.12) * 2) : mix(1, 0.55, clip(long * 2));
+    const says = clip(1 - way * 4);                             // the line of text: as wide as the shape, for as long as you see it
+    if (says && !red) { drop.style.transform = `translate(${x0.toFixed(1)}px, ${(up ? y1 - b.height : y0).toFixed(1)}px)`; $("#dropLine").style.right = `${(b.width - w).toFixed(1)}px`; }
+    $("#dropLine").style.opacity = says;
     box.style.opacity = clip((way - 0.55) / 0.35);
     frame = requestAnimationFrame(step);
   }
