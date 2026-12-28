@@ -104,9 +104,9 @@ DEAD = """(within)=>[...document.querySelectorAll(within+' :is(button,a[href],in
 const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;if(r.width<8||r.height<8||x<0||y<0||x>innerWidth||y>innerHeight)return false;const h=document.elementFromPoint(x,y);if(e.closest('#songs')&&h?.closest('#bar,#tabs,.float,#drop,.hour > h2'))return false;return !(h&&(e.contains(h)||h.contains(e)&&getComputedStyle(e).pointerEvents==='none'))}).map(e=>e.id||e.textContent.trim().slice(0,24)||e.className)"""
 
 
-def dead():
+def dead(*sizes):
     checks = []
-    for size in ((412, 915), (384, 627)):
+    for size in sizes:
         p = Page(size); name = f"{size[0]}x{size[1]}"
         def free(what, *within):
             for q in within: bad = json.loads(p.js(f"JSON.stringify(({DEAD})({json.dumps(q)}))")); p.ok(f"{name}, {what}: nothing over {q}", not bad, ", ".join(bad)[:300])
@@ -115,6 +115,12 @@ def dead():
         p.tap("#cmp"); time.sleep(.7); free("changes since", "#menu"); p.tap("#cmp"); time.sleep(.6); p.tap("#gear"); time.sleep(.9); free("settings", "#settings"); p.tap("#closeSet"); time.sleep(.6)
         p.js("document.querySelector('#q').focus();document.querySelector('#q').value='queen';document.querySelector('#q').dispatchEvent(new Event('input',{bubbles:true}));0"); time.sleep(.8); free("searching", "#hits"); p.js("document.querySelector('#q').value='';document.querySelector('#q').dispatchEvent(new Event('input',{bubbles:true}));document.activeElement.blur();0"); time.sleep(.5)
         p.tap(".song .open"); time.sleep(.8); free("a song open", *bars, ".song.on"); p.tap("#live"); time.sleep(1.5); free("Live", *bars, "#mini")
+        # The magnifier under a real finger: pressed it shrinks a bit, and may then end up behind the graph (v45.3: only the player's worked)
+        def zooms(what, q):
+            p.js(f"document.querySelector({json.dumps(q)})?.scrollIntoView({{block:'center'}});0"); time.sleep(.6); on = f"document.querySelector({json.dumps(q)})?.getAttribute('aria-pressed')"
+            for to in ("true", "false"): p.tap(q); time.sleep(.45); p.ok(f"{name}, the magnifier of {what}: a tap makes it {to}", p.js(on) == to, p.js(on))
+        zooms("the player", "#mini .zoom")
+        for i in (20, 828, 1870): p.js(f"(b=>{{b.scrollIntoView({{block:'center'}});b.click()}})(document.querySelectorAll('.song')[{i}].querySelector('.open'));0"); time.sleep(.9); zooms(f"song {i + 1}", ".song.on .zoom")
         p.js("scrollBy(0,2500);0"); time.sleep(.8); free("further down", *bars, "#songs")
         for k in ("own", "you"): p.tap(f'#tabs [data-list="{k}"]'); p.until(AT(k)); time.sleep(1); free(f"the tab {k}", *bars)
         checks += p.done()
@@ -246,7 +252,7 @@ def update():
     out = p.done(); shutil.rmtree(old, ignore_errors=True); return out
 
 
-PARTS = {"finger": [("finger", finger)], "dead": [("dead", dead)], "words": None, "monkey": None, "radio": [(f"radio-{m}", functools.partial(radio, m)) for m in ("hang", "break", "refuse", "pause")], "update": [("update", update)]}
+PARTS = {"finger": [("finger", finger)], "dead": [(f"dead-{z[0]}", functools.partial(dead, z)) for z in ((412, 915), (384, 627))], "words": None, "monkey": None, "radio": [(f"radio-{m}", functools.partial(radio, m)) for m in ("hang", "break", "refuse", "pause")], "update": [("update", update)]}
 
 
 def main():
